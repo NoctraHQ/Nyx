@@ -505,3 +505,22 @@ below is the live testnet check those fixtures cannot do.
       never changes lock/session state.
 - [ ] Lock the wallet with Large text set: unlock screen uses the large
       text and shows no wallet content beyond the stored account hint.
+
+## 26. Browser storage health (Status page)
+
+Automated coverage is `tests/storage-health.test.ts` (mocked
+`navigator.storage` for persisted, not-persisted, denied, unsupported,
+unknown/private-mode errors, undefined/invalid `estimate()` fields, clean
+byte/percentage formatting, and asserting `localStorage` is never read).
+
+- [ ] Open `/status` in a standard browser profile: the **Browser storage
+      health** panel displays Persistence (`Persisted` or `Not persisted`),
+      humanised Usage and Quota (with exact bytes in the `title` tooltip),
+      and backup guidance that does not promise storage cannot be cleared.
+- [ ] Click **Request persistent storage** when not persisted: state updates
+      to `Persisted` or `Denied (not persisted)` without blocking wallet use.
+- [ ] Open `/status` in a private/incognito window: unsupported or restricted
+      APIs degrade honestly to `Unsupported` / `Unknown` without errors.
+- [ ] Clear site storage in a second tab while `/status` is open: the panel
+      refreshes its storage metadata without reading or exposing keystore
+      contents.
