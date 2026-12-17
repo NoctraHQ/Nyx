@@ -312,6 +312,8 @@ go; asset search must only ever call the configured Horizon `/assets`.
       1.66.0 exact-pinned (maintainer-approved, Chromium only, no CI
       change in this PR); suite passes 3× locally with failure artefacts.
 
+<<<<<<< HEAD
+
 ## 18. Orderbook viewer (issue #48, read-only)
 
 Automated: `tests/orderbook.test.ts` (normal/empty/one-sided/large/
@@ -505,3 +507,30 @@ below is the live testnet check those fixtures cannot do.
       never changes lock/session state.
 - [ ] Lock the wallet with Large text set: unlock screen uses the large
       text and shows no wallet content beyond the stored account hint.
+
+## 26. Scan-to-pay QR camera input (mobile)
+
+Automated coverage is `tests/scan-payload.test.ts` (strict payload parser),
+`tests/qr-scanner.test.ts` (mocked `BarcodeDetector` / `getUserMedia` stream
+lifecycle), and `e2e/send.spec.ts` (rendered Send form + scanner modal). Run
+the manual pass below on a mobile browser (HTTPS or `localhost`):
+
+- [ ] At 320px mobile width on `/send`: the **Scan QR** button is clearly
+      labelled, wraps cleanly without horizontal overflow, and does not
+      request camera permission until tapped.
+- [ ] Supported browser (e.g. Android Chrome): tap **Scan QR**, grant camera
+      permission, and scan the QR on `/receive` → scanner closes, camera
+      indicator turns off immediately, the destination field is pre-filled
+      with the `G…` address (still editable), and the form does **not**
+      auto-submit or skip **Review payment**.
+- [ ] Scan a secret key (`S…`), URL (`https://…`), or `web+stellar:` QR →
+      plain explanation shown, destination stays untouched, and the scanned
+      payload is never echoed back in full.
+- [ ] Deny camera permission (or test while camera is busy in another app) →
+      clear error message shown, and pasting into **Destination address**
+      continues to work normally.
+- [ ] Unsupported browser (e.g. desktop Firefox / iOS Safari without
+      `BarcodeDetector`) → no dead **Scan QR** button; honest message tells
+      the user to paste the address instead.
+- [ ] Standalone PWA mode (installed to home screen): camera opens inline
+      (`playsInline`) and stops cleanly on close/success.

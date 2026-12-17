@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { Card, CardTitle } from "./ui/Card";
 import { Button } from "./ui/Button";
@@ -31,6 +31,8 @@ import { friendlyErrorMessage } from "../lib/errors";
 import { describeLifecycleError } from "../lib/stellar/lifecycle";
 import { AddressBook } from "./AddressBook";
 import { browserContactStore, type Contact } from "../lib/contacts";
+import { isQrScannerSupported } from "../lib/qr/scanner";
+import { QrScannerModal } from "./QrScannerModal";
 
 /**
  * Federation lookup state for a `name*domain` destination. A resolution is
@@ -62,6 +64,7 @@ type FederationLookup =
 
 /** Pause after typing before a federation lookup fires. */
 const FEDERATION_DEBOUNCE_MS = 600;
+const NOOP_SUBSCRIBE = () => () => {};
 
 /**
  * Send flow: form -> validation -> review (with fee estimate) -> in-memory
@@ -121,6 +124,13 @@ export function SendForm() {
     setDestinationEpoch((epoch) => epoch + 1);
     setFieldErrors((errs) => ({ ...errs, destination: "" }));
   };
+  const scannerSupported = useSyncExternalStore<boolean | null>(
+    NOOP_SUBSCRIBE,
+    () => isQrScannerSupported(),
+    () => null
+  );
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerMessage, setScannerMessage] = useState<string | null>(null);
 
   const assetOptions = useMemo(
     () =>
@@ -409,6 +419,8 @@ export function SendForm() {
     setFieldErrors({});
     setTxHash(null);
     setError(null);
+    setScannerOpen(false);
+    setScannerMessage(null);
     setStage("form");
   };
 
@@ -562,12 +574,36 @@ export function SendForm() {
           <Button variant="secondary" onClick={() => setShowAddressBook((open) => !open)}>
             {showAddressBook ? "Close address book" : "Address book"}
           </Button>
+          {scannerSupported === true && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setScannerMessage(null);
+                setScannerOpen(true);
+              }}
+              aria-label="Scan QR code for destination address"
+            >
+              Scan QR
+            </Button>
+          )}
           {selectedContact && selectedContact.address === destination.trim() && (
             <span className="text-sm text-dim">
               Saved as {selectedContact.nickname}. Check the full address above.
             </span>
           )}
         </div>
+        {scannerSupported === true && scannerMessage && (
+          <p role="alert" className="text-xs text-danger">
+            {scannerMessage}
+          </p>
+        )}
+        {scannerSupported === false && (
+          <p className="text-xs text-dim" role="status">
+            QR camera scan is not supported in this browser — paste the destination
+            address above.
+          </p>
+        )}
         {showAddressBook && (
           <AddressBook onSelect={pickContact} onChanged={reloadContacts} />
         )}
@@ -676,6 +712,27 @@ export function SendForm() {
           </Button>
         </div>
       </div>
+      {scannerOpen && (
+        <QrScannerModal
+          onDetected={(address) => {
+            setDestination(address);
+            setDestinationEpoch((epoch) => epoch + 1);
+            if (selectedContact && address !== selectedContact.address) {
+              setSelectedContact(null);
+            }
+            setFieldErrors((prev) => {
+              if (!prev.destination) return prev;
+              const next = { ...prev };
+              delete next.destination;
+              return next;
+            });
+            setScannerMessage(null);
+            setScannerOpen(false);
+          }}
+          onClose={() => setScannerOpen(false)}
+          onCameraError={(message) => setScannerMessage(message)}
+        />
+      )}
     </Card>
   );
 }
