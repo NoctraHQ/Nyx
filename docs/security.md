@@ -36,6 +36,18 @@ version is [SECURITY.md](../SECURITY.md). For plain-language user answers, see t
 - **One-time exposure by design:** the create screen displays the secret key
   exactly once for backup, held only in component state, and requires an
   explicit "I've saved my secret key" confirmation before the password step.
+- **Abandonment guard (create flow):** while the secret key is on screen and
+  not yet confirmed as saved, a `beforeunload` prompt, a same-origin link
+  click check, and a browser-Back confirmation warn that the key will not be
+  shown again. The guard holds no data (it never reads, stores, logs, or
+  puts the secret in the URL) and disarms after confirmation. Browsers may
+  ignore `beforeunload` before any interaction, and some mobile swipe-back
+  gestures bypass page scripts, so it is a safeguard, not a guarantee.
+- **Asset display preferences are non-secret:** pinned assets and the
+  hide-zero toggle are stored in localStorage under
+  `nyx.assetprefs.v1:<network>:<public key>` (public data only), never
+  synced, and fall back to defaults if missing, corrupted, or a different
+  version.
 - No secret keys, passphrases, or tokens belong in `.env` — the only
   required variable (`NEXT_PUBLIC_STELLAR_NETWORK`) is public and inlined
   at build time.
@@ -411,7 +423,6 @@ allowlisted `testanchor.stellar.org` origin only**; any future anchor needs
 its own sign-off, and an integration that does not need the postMessage
 callback must use `noopener` instead.
 
-
 ## Security status
 
 Nyx is experimental and intended for Stellar testnet use. It has not had a
@@ -433,6 +444,7 @@ account, asset, search, and transaction data needed to serve those requests,
 as well as ordinary connection metadata such as the client's IP address.
 Submitted transactions are signed before they reach Horizon; the plaintext
 secret key and wallet password are not sent to Horizon.
+
 ### Issuer metadata via stellar.toml (SEP-0001, issue #45)
 
 Balance and trustline rows are enriched with issuer-declared name,

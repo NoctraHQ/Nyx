@@ -505,3 +505,53 @@ below is the live testnet check those fixtures cannot do.
       never changes lock/session state.
 - [ ] Lock the wallet with Large text set: unlock screen uses the large
       text and shows no wallet content beyond the stored account hint.
+
+## 26. Create-flow progress and abandonment guard (issue #102)
+
+- [ ] On **/create** the step list shows **Create → Save secret → Set
+      password → Done**, with the current step highlighted. With a screen
+      reader, each step change is announced ("Step 2 of 4: Save secret").
+- [ ] **Import an existing secret key** shows the shorter list
+      (**Import → Key and password → Done**); there is no "Save secret" step.
+- [ ] On the secret screen, **refresh** (F5) → the browser asks before
+      leaving. Cancel keeps the secret on screen.
+- [ ] On the secret screen, click a header link (e.g. **Unlock**) → a
+      confirmation says the secret will not be shown again. Cancel stays;
+      OK leaves.
+- [ ] On the secret screen, press **Back** → same confirmation. Cancel
+      stays and Back keeps asking; OK goes to the previous page.
+- [ ] Tick "I've saved my secret key" → refresh and links no longer prompt.
+      Un-tick it → the prompts return.
+- [ ] After ticking the confirmation, press **Back** once → you leave the
+      create page with a single press (the guard's extra history entry is
+      removed when it disarms). Un-tick and re-tick, then Back: still one press.
+- [ ] No prompt appears on the choice screen, the password screen, or the
+      import path.
+- [ ] Complete setup, then refresh → you land on **/unlock**.
+- [ ] Known limits: browsers may skip the refresh prompt until you have
+      interacted with the page, and some mobile swipe-back gestures bypass it.
+- [ ] DevTools → localStorage: no `S…` secret key anywhere, and the URL never
+      contains the secret.
+
+## 27. Pinned assets and hide-zero (issue #121)
+
+- [ ] Fund an account and add two trustlines (one with a balance, one
+      zero). **Pin** the zero-balance one on the dashboard → it moves to the
+      top, above XLM, and the button reads **Pinned**.
+- [ ] With a screen reader (or DevTools accessibility tree), each pin button
+      is named with the issuer, e.g. "Pin USDC issued by GBBD…" and two
+      same-code assets from different issuers have different names.
+- [ ] The **Hide zero balances** checkbox is visible on the dashboard and on
+      Trustlines whenever the list is shown, even with only XLM.
+- [ ] Reload → pin and order are unchanged (stored under
+      `nyx.assetprefs.v1:testnet:<your G… address>`, nothing secret).
+- [ ] Tick **Hide zero balances** → zero rows disappear except XLM and
+      pinned assets; "N hidden" shows, and **Show all** unhides in one tap.
+- [ ] **Trustlines** page: same order, pins, and toggle; hidden zero
+      trustlines are counted and one tap brings back the **Remove** buttons.
+- [ ] **Send**: the asset dropdown uses the same order. Choosing an asset and
+      sending behave exactly as before.
+- [ ] Create or import a second account → it starts with no pins and
+      hide-zero off. Switch back → the first account's choices return.
+- [ ] Set the browser to block site data or use a private window → pins and
+      the toggle still work for the session with no error shown.
