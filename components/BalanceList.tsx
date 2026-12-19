@@ -34,6 +34,7 @@ export function BalanceList() {
     error,
     refresh,
     walletStatus,
+    watcherNotice,
   } = useWallet();
   const [funding, setFunding] = useState<FundingState>("idle");
   const [message, setMessage] = useState<string | null>(null);
@@ -113,6 +114,11 @@ export function BalanceList() {
     return (
       <Card>
         <CardTitle>Balance</CardTitle>
+        {watcherNotice && (
+          <p className="mb-2 text-xs text-dim" role="status">
+            {watcherNotice}
+          </p>
+        )}
         <p className="text-sm text-dim">
           This account doesn&apos;t exist on the {stellarConfig.name} network yet. Stellar
           accounts must hold a small starting balance before they can receive anything.

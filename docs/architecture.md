@@ -31,6 +31,7 @@ in [docs/adr/README.md](adr/README.md); new ones start from the
 │   config.ts     network/env selection              │
 │   client.ts     Horizon server + request policy    │
 │   account.ts    load account, balances, reserves   │
+│   watcher.ts    live cursor watcher + reconcile     │
 │   payments.ts   send-tx building, history paging   │
 │   trustlines.ts changeTrust building               │
 │   streampay.ts  read-only StreamPay stream viewer  │
@@ -69,6 +70,14 @@ in [docs/adr/README.md](adr/README.md); new ones start from the
    recipient must add a trustline first.
 7. The dashboard refreshes (rate-limited to ≥10s between polls) and the
    history list re-fetches the first page.
+
+## Privacy design
+
+[privacy.md](privacy.md) maps every outbound request and its observers
+(Horizon, hosting, federation domains, anchors, Soroban RPC), separates
+locked/unlocked/background-tab states, evaluates minimisation options and
+their limits, and lists a prioritised maintainer backlog. It is design-only;
+network-send behaviour is unchanged.
 
 ## Key invariants
 
