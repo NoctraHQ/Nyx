@@ -505,3 +505,12 @@ below is the live testnet check those fixtures cannot do.
       never changes lock/session state.
 - [ ] Lock the wallet with Large text set: unlock screen uses the large
       text and shows no wallet content beyond the stored account hint.
+
+## 26. Anchor receipt (issue #127)
+
+- [ ] Generate a receipt from a local anchor record and confirm that it contains the anchor, transaction ID, direction, asset, amount, status history, network, and available transaction hash.
+- [ ] Confirm account addresses are truncated and memo contents never appear in text or JSON output.
+- [ ] Confirm secret-key-shaped and JWT-shaped values cause receipt generation to be rejected.
+- [ ] Confirm a missing transaction hash does not produce an explorer link.
+- [ ] Confirm testnet receipts clearly state they have no monetary value.
+- [ ] Confirm clipboard failure presents selectable text for manual copying.
