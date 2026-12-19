@@ -14,7 +14,7 @@ export async function fetchTradeAggregations(pair:AggregationPair,resolution:Res
  const code=pair.assetCode.trim(),issuer=pair.assetIssuer?.trim();
  if(!/^[A-Za-z0-9]{1,12}$/.test(code)||code==="native"||!issuer||!/^G[A-Z2-7]{55}$/.test(issuer))throw Error("Choose a trusted Stellar asset.");
  const base=new URL("/trade_aggregations",stellarConfig.horizonUrl);
- base.searchParams.set("base_asset_type","native");base.searchParams.set("counter_asset_type",code.length<=4?"credit_alphanum4":"credit_alphanum12");base.searchParams.set("counter_asset_code",code);base.searchParams.set("counter_asset_issuer",issuer);base.searchParams.set("resolution",String(RESOLUTIONS[resolution]));base.searchParams.set("limit","100");base.searchParams.set("order","asc");
+ base.searchParams.set("base_asset_type",code.length<=4?"credit_alphanum4":"credit_alphanum12");base.searchParams.set("base_asset_code",code);base.searchParams.set("base_asset_issuer",issuer);base.searchParams.set("counter_asset_type","native");base.searchParams.set("resolution",String(RESOLUTIONS[resolution]));base.searchParams.set("limit","100");base.searchParams.set("order","asc");
  const response=await fetch(base.toString(),{signal,headers:{Accept:"application/json"}});
  if(!response.ok)throw Error(`Horizon aggregation request failed (${response.status}).`);
  const payload=await response.json() as { _embedded?:{records?:unknown}};
