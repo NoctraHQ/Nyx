@@ -32,6 +32,12 @@ import {
   subscribeSession,
 } from "../lib/wallet/session";
 import { logoutWallet, walletStored } from "../lib/wallet/wallet";
+import {
+  clearWalletLockedAt,
+  loadWalletLockedAt,
+  recordWalletLockedAt,
+} from "../lib/wallet/storage";
+import { clearSendDraft, SEND_DRAFT_LOCK_GRACE_MS } from "../lib/stellar/draft";
 import { friendlyErrorMessage } from "../lib/errors";
 import {
   clearAccountLabel as clearStoredAccountLabel,
@@ -66,6 +72,9 @@ interface WalletContextValue {
   fetchedAt: number | null;
   /** Plain-language, redacted error for the UI (see lib/errors.ts). */
   error: string | null;
+  /** True when a send draft was cleared because the wallet stayed locked past grace. */
+  draftLockExpired: boolean;
+  clearDraftLockExpired: () => void;
   /** Lock the session now; the gate routes to /unlock. */
   lock: () => void;
   /** Erase the stored wallet and lock. UI must confirm the backup first. */
@@ -89,7 +98,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AccountStatus>("loading");
   const [fetchedAt, setFetchedAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [draftLockExpired, setDraftLockExpired] = useState(false);
   const keyRef = useRef<string | null>(null);
+  const prevWalletStatusRef = useRef<WalletStatus>("checking");
   // eslint-disable-next-line react-hooks/refs -- mirror of publicKey for use inside callbacks
   keyRef.current = publicKey;
 
@@ -135,9 +146,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         }
         console.error(friendlyErrorMessage(e));
         setError(friendlyError(e));
-        // A failed refresh must not leave the previous fetch time
-        // labelling stale data as fresh.
-        setFetchedAt(null);
+        // Keep the previous fetch time so the UI can show it as a stale
+        // timestamp next to the error and retry button. Lock/logout clears
+        // it via clearAccountState so it never leaks across sessions.
         setStatus("error");
       }
     },
@@ -161,9 +172,19 @@ export function WalletProvider({ children }: { children: ReactNode }) {
    * unlock navigations.
    */
   const syncFromSession = useCallback(() => {
+    const prev = prevWalletStatusRef.current;
     const next = readWalletStatus();
+    prevWalletStatusRef.current = next;
     setWalletStatus(next);
     if (next === "unlocked") {
+      const lockedAt = loadWalletLockedAt();
+      if (lockedAt !== null) {
+        clearWalletLockedAt();
+        if (Date.now() - lockedAt > SEND_DRAFT_LOCK_GRACE_MS) {
+          clearSendDraft();
+          setDraftLockExpired(true);
+        }
+      }
       const key = sessionPublicKey();
       if (key) {
         setPublicKey(key);
@@ -172,6 +193,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         void refresh(key);
       }
     } else {
+      if (prev === "unlocked" && next === "locked") {
+        recordWalletLockedAt();
+      }
       setPublicKey(null);
       setAccountLabelState(null);
       keyRef.current = null;
@@ -193,11 +217,19 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const clearDraftLockExpired = useCallback(() => {
+    setDraftLockExpired(false);
+  }, []);
+
   const lock = useCallback(() => {
+    recordWalletLockedAt();
     lockSession();
   }, []);
 
   const logout = useCallback(() => {
+    clearSendDraft();
+    clearWalletLockedAt();
+    setDraftLockExpired(false);
     logoutWallet();
     setWalletStatus("none");
     setPublicKey(null);
@@ -238,6 +270,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       status,
       fetchedAt,
       error,
+      draftLockExpired,
+      clearDraftLockExpired,
       lock,
       logout,
       refresh,
@@ -257,6 +291,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       status,
       fetchedAt,
       error,
+      draftLockExpired,
+      clearDraftLockExpired,
       lock,
       logout,
       refresh,

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Card, CardTitle } from "./ui/Card";
 import { Badge } from "./ui/Badge";
+import { Button } from "./ui/Button";
 import { useWallet } from "./WalletProvider";
 import { compareAmounts, stroopsToAmount } from "../lib/stellar/validation";
 import { stellarConfig } from "../lib/stellar/config";
