@@ -31,6 +31,8 @@ in [docs/adr/README.md](adr/README.md); new ones start from the
 │   config.ts     network/env selection              │
 │   client.ts     Horizon server + request policy    │
 │   account.ts    load account, balances, reserves   │
+│   reserves.ts   exact minimum-balance math (#52)   │
+│   lifecycle.ts  account states + error copy (#35)  │
 │   payments.ts   send-tx building, history paging   │
 │   trustlines.ts changeTrust building               │
 │   streampay.ts  read-only StreamPay stream viewer  │
@@ -344,3 +346,61 @@ available asset = balance − selling liabilities
   resources for `subentry_count`, `num_sponsoring`, `num_sponsored`,
   `selling_liabilities`, `buying_liabilities`, and
   `base_reserve_in_stroops`.
+
+## Account lifecycle states and Horizon error mapping (#35)
+
+`lib/stellar/lifecycle.ts` is the pure model; components render it and
+hold no lifecycle logic of their own. `deriveAccountLifecycle()` takes
+the account/reserve data already loaded by `WalletProvider` (balances,
+`ReserveInfo`/breakdown, `notFunded`) and returns one state with
+headline, description, next action, and exact stroop-derived figures:
+
+- **unfunded** — Horizon has no record and the account was never seen
+  funded. Dashboard and Receive explain the starting minimum
+  (2 × base reserve), that the address/QR are public and safe to share,
+  that the first payment must be account-creating XLM (an issued asset
+  cannot arrive first), and offer Friendbot on testnet only. A
+  just-funded account that Horizon has not caught up with looks
+  identical, so the copy says to refresh before funding again.
+- **funded-below-reserve** — XLM total under the minimum balance;
+  shortfall is exact, nothing is sendable, top-up or sub-entry removal
+  is the action.
+- **trustline-blocked** — intent-scoped: adding a trustline without a
+  spare base reserve of available XLM (or one already trusted), or
+  removing one with a non-zero balance / open-offer liabilities.
+  Merely being unable to afford another trustline does not make a
+  healthy account "blocked" — that is `canAddTrustline: false` with an
+  exact shortfall on a `funded-ok` account.
+- **merged-closed** — the account was observed funded in this unlocked
+  view and Horizon now reports it missing (the dashboard coordinates
+  `previouslyFunded` across Balance/History; Receive/Trustlines track
+  their own view; all reset on lock). A 404 cannot prove a merge —
+  Horizon lag and the wrong network are indistinguishable — so copy
+  states the ambiguity, tells the user to refresh first, and warns
+  that funding the address again creates a fresh account without the
+  old trustlines. History rows already loaded from Horizon stay
+  visible, labelled stale; no rows are ever fabricated, and an
+  unfunded account triggers no history fetch at all.
+- **funded-ok** — meets its minimum balance, including
+  exactly-at-reserve (available 0, explicitly not an error).
+
+Reserve copy is never hard-coded in components: figures come from the
+`reserves.ts` breakdown, or from the labelled estimated fallback
+(`ESTIMATED_BASE_RESERVE_STROOPS`) when no breakdown exists yet
+(unfunded) — always rendered with "(estimated)". Estimated figures
+warn in the trustline flow but do not hard-disable submission; the
+network is the arbiter if the estimate is stale.
+
+`describeLifecycleError()` is the display mapping for Horizon
+failures: it extracts only `result_codes` (never the payload, which
+can carry signed XDR), explains transaction/operation codes in
+actionable plain language with live reserve figures (destination
+unfunded, insufficient reserve for a trustline, removal blocked,
+merge blockers, already-exists, …), and only then appends the code as
+a support reference — raw codes are never shown unexplained, including
+unknown future codes. Known plain messages from existing builders are
+rewritten with current reserve figures so stale hard-coded amounts
+never reach the screen. Non-lifecycle errors return `null` and callers
+fall back to `friendlyErrorMessage()` (`lib/errors.ts`). Send,
+Trustlines, and History surfaces all route through this mapping;
+submission/retry behaviour itself is unchanged.

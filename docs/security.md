@@ -13,7 +13,9 @@ version is [SECURITY.md](../SECURITY.md). For plain-language user answers, see t
   (`Keypair.random()`) or imported from a secret key the user pastes, and is
   encrypted before it ever touches storage. All key material is confined to
   `lib/wallet/` — `keystore.ts` (crypto), `storage.ts` (encrypted blob only),
-  `session.ts` (in-memory unlocked key), and `wallet.ts` (lifecycle). No
+  `session.ts` (in-memory unlocked key), `wallet.ts` (lifecycle), and
+  `security-log.ts` (non-sensitive local activity record; never key
+  material — see **Security event log** below). No
   other module accepts, stores, or transmits a secret key.
 - **Encryption:** AES-256-GCM with a key derived from the user's password via
   PBKDF2-SHA256 at 600,000 iterations, a random 16-byte salt and random
@@ -40,14 +42,14 @@ version is [SECURITY.md](../SECURITY.md). For plain-language user answers, see t
 
 ## Trust model
 
-| Component                  | Trust assumption                                                                                                                                            |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The user's device          | Trusted for OS/browser integrity. A compromised device (keylogger, malicious extension, XSS) can capture the password or an unlocked session                |
-| The user's password        | The sole secret protecting the stored key; there is no recovery path other than the secret key backup                                                       |
-| Horizon (SDF public nodes) | Trusted for reads; transaction outcomes are verifiable via explorer links                                                                                   |
-| Network passphrase         | Bound at build time in `config.ts`; `signTransactionXdr` parses the XDR under that passphrase, so a transaction built for another network cannot be signed  |
-| Assets the user trusts     | The user chooses; UI surfaces the issuer address for every non-native asset so a fake asset with a copied code is visible                                   |
-| Federation domains         | Whoever controls a domain's stellar.toml/federation server controls where its names resolve; Nyx binds answers to the typed domain and demands confirmation |
+| Component                  | Trust assumption                                                                                                                                                     |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The user's device          | Trusted for OS/browser integrity. A compromised device (keylogger, malicious extension, XSS) can capture the password or an unlocked session                         |
+| The user's password        | The sole secret protecting the stored key; there is no recovery path other than the secret key backup (see [recovery.md](recovery.md) for the state-by-state matrix) |
+| Horizon (SDF public nodes) | Trusted for reads; transaction outcomes are verifiable via explorer links                                                                                            |
+| Network passphrase         | Bound at build time in `config.ts`; `signTransactionXdr` parses the XDR under that passphrase, so a transaction built for another network cannot be signed           |
+| Assets the user trusts     | The user chooses; UI surfaces the issuer address for every non-native asset so a fake asset with a copied code is visible                                            |
+| Federation domains         | Whoever controls a domain's stellar.toml/federation server controls where its names resolve; Nyx binds answers to the typed domain and demands confirmation          |
 
 ## Threat review
 
@@ -181,6 +183,87 @@ and transaction hashes stay readable for support. No key material ever
 exists in logs by design: `lib/wallet/` never logs secrets, and screens
 scrub the plaintext key and password from component state as soon as
 encryption completes.
+
+## Security event log (issue #25)
+
+`lib/wallet/security-log.ts` keeps a local, non-sensitive record of
+security-relevant activity so the owner can spot use they do not
+recognise on this device. It is shown on the status page
+(`components/SecurityActivity.tsx`) in plain language.
+
+**Taxonomy and strict allowlist.** An entry is exactly
+`{ type, at, detail? }` — a type from the table below, a device-clock
+timestamp taken inside the module, and, for `wallet_locked` only, an
+enum detail (`manual` or `automatic_or_tab_close`; the inactivity
+auto-lock, tab close, and provider teardown are indistinguishable from
+the session transition, so the log does not pretend to tell them
+apart). Callers cannot add fields: anything else passed in — passwords,
+secret keys, full addresses, amounts, Horizon responses, free-text
+notes, caller-supplied timestamps — is dropped before persistence, and
+unknown event types are dropped entirely. Adding a type or detail is a
+privacy decision with the same review bar as a new stored field.
+
+| Type                               | Recorded when                                                                                                                        |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `unlock_succeeded`                 | `WalletProvider` observes a locked → unlocked transition                                                                             |
+| `unlock_failed`                    | Unlock screen rejects the password (display-only count; never read back, no lockout/delay/oracle)                                    |
+| `wallet_locked`                    | Unlocked → locked transition, with the detail above                                                                                  |
+| `wallet_created_or_imported`       | No wallet → unlocked transition (create/import opens the session)                                                                    |
+| `backup_confirmed`                 | Create screen's "I've saved my secret key" confirmation (the tick, not proof the backup is correct)                                  |
+| `account_summary_download_started` | Status-page export download is triggered ("started": the browser may still cancel the save, and Nyx cannot observe the file landing) |
+| `account_summary_download_failed`  | Building the account summary throws                                                                                                  |
+
+`unlock_failed` is recorded from the unlock screen's error path
+(`app/unlock/page.tsx`): a failed unlock produces no session
+transition, so it is not observable from `WalletProvider`'s
+subscription and must not be fabricated there. The count is
+display-only — nothing reads it back, so it creates no lockout,
+delay, or oracle, and the generic unlock error is unchanged.
+`backup_confirmed` records the create screen's confirmation tick,
+not proof the backup is correct — Nyx has no re-entry verification
+surface.
+
+**Storage and rotation.** Entries live under `nyx.security-log.v1` in
+localStorage, separate from the keystore blob, as a versioned envelope.
+At most 200 entries and 8 KiB serialized are kept; oldest entries
+rotate out first. Corrupted, oversized, or unknown-version data reads
+as empty-plus-flagged (the viewer says some activity could not be
+read), entries that fail validation are dropped, and extra fields
+planted in storage are stripped before display. Recording over a
+corrupted log starts fresh.
+
+**Not tamper-evident — honestly.** The log sits in the same
+localStorage an attacker with device access can edit or clear, so it
+carries no hash chain or signature: the same attacker could recompute
+either, and the only effect would be false assurance. Entries can be
+forged, removed, or backdated; an empty log proves nothing. Timestamps
+come from the device clock, so clock skew or a changed clock makes
+times approximate and possibly out of order. The viewer copy says all
+of this rather than presenting the log as evidence.
+
+**Shared-device privacy.** Even without addresses or amounts,
+timestamps reveal usage patterns. Mitigations: the viewer is
+**unlocked-only** (a locked viewer would hand that pattern to anyone
+holding the device; while locked it renders only an explanation — no
+entries, counts, or clear button), **log out clears the log** so the
+next person to set up a wallet on the same browser profile does not
+inherit the previous owner's pattern (the log is per browser profile,
+not bound to a wallet, because binding it would require storing an
+address), and the owner can clear it manually. Clearing removes only
+this browser's copy — not screenshots, copies, or browser backups —
+does not affect the wallet, and new activity is recorded afterwards;
+the clear confirmation states exactly that. Residual risk remains:
+anyone who can read the browser profile's storage directly (DevTools,
+profile files) can read the log while the wallet is locked. That is
+inherent to localStorage and is why entries hold nothing sensitive.
+
+**Failure counting creates no oracle.** Recording never throws and its
+result is never branched on: quota, private-mode, and corruption
+failures simply mean an event is not recorded, and unlock behaves
+identically whether logging worked or not. There is no lockout, delay,
+or counter fed by the log, and the generic unlock error is unchanged —
+an attacker learns nothing from the log's existence, and the owner
+cannot be locked out by filling or breaking it.
 
 ## Out of scope for this phase
 
@@ -350,3 +433,63 @@ account, asset, search, and transaction data needed to serve those requests,
 as well as ordinary connection metadata such as the client's IP address.
 Submitted transactions are signed before they reach Horizon; the plaintext
 secret key and wallet password are not sent to Horizon.
+### Issuer metadata via stellar.toml (SEP-0001, issue #45)
+
+Balance and trustline rows are enriched with issuer-declared name,
+description, logo, and organisation from the issuer's `stellar.toml`
+(`lib/stellar/asset-metadata.ts`). The trust model is that **none of it
+is verified**: whoever controls the issuer account's home domain controls
+the text and image, and a copycat issuer can clone a real asset's branding
+under its own domain. Metadata therefore never replaces or endorses
+identity — code+issuer stays primary, and every enriched row is labelled
+"Issuer-declared via \<domain\> — unverified" (plus "cached copy, refresh
+failed (stale)" when served from expired cache after a failed refresh).
+
+- **Binding.** The home domain is read from the issuer account on Horizon
+  on every lookup, never taken from the TOML or the user, so a domain
+  change invalidates the old domain's cached document and forces a
+  refetch, and a removed/invalid domain clears it. The TOML is fetched
+  from `https://<domain>/.well-known/stellar.toml` only: redirects are
+  followed manually (max 3 hops) and every hop must stay HTTPS on the
+  exact home-domain host — a redirect to plain HTTP, another host, or an
+  opaque browser redirect is rejected and the target is never fetched.
+  One 8s timeout covers all hops and body streaming; the body is capped
+  at 128 KiB while streaming. No credentials, no referrer, no HTTP cache.
+- **Exact match only.** A `[[CURRENCIES]]` entry is applied only when its
+  `code` **and** `issuer` both match the asset exactly. Same-code entries
+  from other issuers are never applied, and duplicate exact entries are
+  ambiguous, so none is applied. Only `code`/`issuer`/`name`/`desc`/
+  `image` and `[DOCUMENTATION]` `ORG_NAME`/`ORG_DBA`/`ORG_DESCRIPTION`
+  string fields are read, via a strict hand-written TOML subset parser
+  (no new dependency; the SDK's `StellarToml.Resolver` cannot enforce
+  the redirect/size/schema policy above). Unknown sections/keys are
+  validated as TOML values and ignored; malformed relevant fields,
+  duplicate keys, or a duplicate `[DOCUMENTATION]` reject the document.
+- **Text.** Plain text only, whitespace-collapsed and length-capped
+  (name/org 80 chars, descriptions 500); fields carrying control,
+  zero-width, or bidi-override characters are dropped. Rendered as React
+  text children, never HTML or markdown, so a `<script>` name displays
+  as literal characters.
+- **Images.** HTTPS only, no credentials, no IP/localhost, default port
+  only, and the image host's registrable domain must equal the home
+  domain's — including common multi-part suffixes (`example.co.uk`) and
+  private suffixes (`alice.github.io` ≠ `bob.github.io`) from a built-in
+  conservative list, not the full Public Suffix List. Anything else
+  drops the image and keeps the text; issuers hosting logos on an
+  unrelated CDN therefore show no logo. Rendered at a fixed 32×32 with
+  `loading="lazy"`, `referrerPolicy="no-referrer"`, and alt text.
+- **Tracking and oversized-image residual.** Fetching the TOML and the
+  logo reveals the viewer's IP address, user-agent, and timing to the
+  issuer's domain (no cookies or referrer are sent). Fixed display size
+  does not cap downloaded bytes: a hostile or careless issuer can serve
+  an arbitrarily large image and the browser will download it. The
+  same-registrable-domain rule bounds _who_ can do this to the domain
+  the issuer already declares, but it does not eliminate it.
+- **Cache and degradation.** Parsed documents are cached in memory per
+  issuer+domain for 1 hour (max 64 entries). Expired entries are only
+  served when a refresh fails, and are labelled stale in the UI; if the
+  issuer account itself cannot be read, the most recent cached document
+  may be served, also labelled stale. No domain, an unresolvable or
+  malformed TOML, a CORS refusal, or any fetch failure degrades to the
+  bare code+issuer row — enrichment is asynchronous, never blocks
+  rendering, and never surfaces an error.

@@ -10,6 +10,8 @@ import { stellarConfig } from "../../lib/stellar/config";
 import { friendlyErrorMessage } from "../../lib/errors";
 import { Input } from "../../components/ui/Input";
 import { useWallet } from "../../components/WalletProvider";
+import { SecurityActivity } from "../../components/SecurityActivity";
+import { recordSecurityEvent } from "../../lib/wallet/security-log";
 import {
   accountSummaryFilename,
   buildAccountSummary,
@@ -96,7 +98,12 @@ export default function StatusPage() {
       link.download = accountSummaryFilename(stellarConfig.name, publicKey);
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      // Recorded as "started", honestly: the browser may still cancel
+      // the save, and Nyx cannot observe whether the file landed. The
+      // entry carries no address, balance, or filename.
+      recordSecurityEvent({ type: "account_summary_download_started" });
     } catch (e) {
+      recordSecurityEvent({ type: "account_summary_download_failed" });
       setExportError(friendlyErrorMessage(e, "Could not build the account summary."));
     }
   };
@@ -236,6 +243,8 @@ export default function StatusPage() {
           </p>
         )}
       </Card>
+
+      <SecurityActivity />
 
       <div className="text-center">
         <Link

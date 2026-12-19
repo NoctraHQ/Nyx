@@ -4,14 +4,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Card, CardTitle } from "./ui/Card";
 import { Button } from "./ui/Button";
 import { useWallet } from "./WalletProvider";
-import { explorerTxUrl } from "../lib/stellar/config";
+import { explorerTxUrl, stellarConfig } from "../lib/stellar/config";
 import { fetchHistoryPage, type HistoryEntry } from "../lib/stellar/payments";
 import { friendlyErrorMessage } from "../lib/errors";
 import { explainHistoryFailure } from "../lib/stellar/history-errors";
 import { formatAbsoluteHistoryTime, formatRelativeHistoryTime, groupHistoryEntries } from "../lib/history/grouping";
+import { deriveAccountLifecycle, describeLifecycleError } from "../lib/stellar/lifecycle";
 
-export function HistoryList() {
-  const { publicKey, friendlyError } = useWallet();
+export function HistoryList({
+  previouslyFunded: previouslyFundedProp,
+}: {
+  /** Dashboard-coordinated "was funded this view" (merged detection). */
+  previouslyFunded?: boolean;
+} = {}) {
+  const { publicKey, status, friendlyError, notFunded, balances, reserve, refresh } =
+    useWallet();
+  // Merged-while-viewing detection for this view (see lifecycle.ts).
+  const [wasFunded, setWasFunded] = useState(false);
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -19,44 +28,96 @@ export function HistoryList() {
   const [expandedFailures, setExpandedFailures] = useState<string[]>([]);
   const requestId = useRef(0);
 
-  const load = useCallback(async (after?: string) => {
-    if (!publicKey) return;
-    const id = ++requestId.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const page = await fetchHistoryPage(publicKey, after);
-      if (id !== requestId.current) return;
-      setEntries((prev) => (after ? [...prev, ...page.entries] : page.entries));
-      setCursor(page.nextCursor);
-    } catch (e) {
-      if (id !== requestId.current) return;
-      console.error(friendlyErrorMessage(e));
-      setError(friendlyError(e));
-    } finally {
-      if (id === requestId.current) setLoading(false);
-    }
-  }, [publicKey, friendlyError]);
+  const load = useCallback(
+    async (after?: string) => {
+      // An unfunded/merged account has no readable Horizon history;
+      // never fabricate rows or surface a raw 404 for it.
+      if (!publicKey || notFunded) return;
+      const id = ++requestId.current;
+      setLoading(true);
+      setError(null);
+      try {
+        const page = await fetchHistoryPage(publicKey, after);
+        if (id !== requestId.current) return; // stale response
+        setEntries((prev) => (after ? [...prev, ...page.entries] : page.entries));
+        setCursor(page.nextCursor);
+      } catch (e) {
+        if (id !== requestId.current) return;
+        console.error(friendlyErrorMessage(e));
+        setError(
+          describeLifecycleError(e, {
+            context: "history",
+            networkName: stellarConfig.name,
+          }) ?? friendlyError(e)
+        );
+      } finally {
+        if (id === requestId.current) setLoading(false);
+      }
+    },
+    [publicKey, friendlyError, notFunded]
+  );
 
   useEffect(() => {
-    if (publicKey) {
+    if (!notFunded && (reserve !== null || balances.length > 0)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- recording observed funded state for merged detection
+      setWasFunded(true);
+    }
+  }, [notFunded, reserve, balances.length]);
+
+  useEffect(() => {
+    if (publicKey && !notFunded) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- fetch history when the connected account changes
       void load();
-    } else {
+    } else if (!publicKey) {
       setEntries([]);
+      setCursor(null);
     }
-  }, [publicKey, load]);
+    // When the account becomes unfunded/merged mid-view, keep any rows
+    // already loaded from Horizon (they are real) but label them stale
+    // below; do not fetch or invent replacements.
+  }, [publicKey, load, notFunded]);
 
   if (!publicKey) return null;
   const groups = groupHistoryEntries(entries);
 
+  const lifecycle = deriveAccountLifecycle({
+    notFunded,
+    accountKnown: reserve !== null || balances.length > 0,
+    previouslyFunded: previouslyFundedProp ?? wasFunded,
+    balances,
+    reserve,
+    networkName: stellarConfig.name,
+    friendbotAvailable: Boolean(stellarConfig.friendbotUrl),
+  });
+
   return (
     <Card>
       <CardTitle>Activity</CardTitle>
-      {error && <p className="mb-3 text-sm text-danger">{error}</p>}
-      {entries.length === 0 && !loading && !error ? (
+      {notFunded && (
+        <div
+          className="mb-3 rounded-xl border border-blush-200 bg-blush-50 px-3 py-2"
+          role={lifecycle.state === "merged-closed" ? "alert" : "status"}
+        >
+          <p className="text-sm font-medium text-ink">{lifecycle.headline}</p>
+          <p className="mt-1 text-sm text-dim">
+            {entries.length > 0
+              ? "The activity below is the last history loaded from Horizon before the account disappeared; it may no longer be current. Nyx will not invent newer rows."
+              : "There is no Horizon history to show for an account that does not exist on this network yet. If you just funded it, Horizon may still be catching up."}
+          </p>
+          <button
+            type="button"
+            disabled={status === "loading"}
+            onClick={() => void refresh()}
+            className="mt-2 text-sm font-medium text-blush-500 hover:text-blush-600 disabled:opacity-50"
+          >
+            Refresh
+          </button>
+        </div>
+      )}
+      {error && !notFunded && <p className="mb-3 text-sm text-danger">{error}</p>}
+      {entries.length === 0 && !loading && !error && !notFunded ? (
         <p className="text-sm text-dim">No transactions yet on this account.</p>
-      ) : (
+      ) : entries.length === 0 ? null : (
         <div className="flex flex-col gap-5">
           {groups.map((group) => (
             <section key={group.key} aria-labelledby={`history-group-${group.key}`}>
@@ -127,14 +188,14 @@ export function HistoryList() {
           ))}
         </div>
       )}
-      {cursor && (
+      {cursor && !notFunded && (
         <div className="mt-4 text-center">
           <Button variant="secondary" onClick={() => void load(cursor ?? undefined)} disabled={loading}>
             {loading ? "Loading…" : "Load more"}
           </Button>
         </div>
       )}
-      {loading && entries.length === 0 && (
+      {loading && entries.length === 0 && !notFunded && (
         <p className="mt-2 text-center text-xs text-dim">Loading activity…</p>
       )}
     </Card>

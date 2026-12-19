@@ -28,6 +28,7 @@ import {
   type FederationResolution,
 } from "../lib/stellar/federation";
 import { friendlyErrorMessage } from "../lib/errors";
+import { describeLifecycleError } from "../lib/stellar/lifecycle";
 import { AddressBook } from "./AddressBook";
 import { browserContactStore, type Contact } from "../lib/contacts";
 
@@ -381,7 +382,18 @@ export function SendForm() {
       // A sequence conflict means the account changed under this form (another
       // tab or a payment that landed first). Re-read it so the retry works.
       if (e instanceof SequenceConflictError) void refresh();
-      setError(friendlyError(e));
+      // Lifecycle mapping first: Horizon codes / known submission
+      // messages become actionable copy with live reserve figures,
+      // never raw codes or stale hard-coded reserve amounts.
+      setError(
+        describeLifecycleError(e, {
+          context: "send",
+          baseReserveXlm: reserve?.perEntryReserveXlm,
+          minimumBalanceXlm: reserve?.totalReserved,
+          estimatedReserve: reserve?.estimated,
+          networkName: stellarConfig.name,
+        }) ?? friendlyError(e)
+      );
       setStage("review");
     }
   };
