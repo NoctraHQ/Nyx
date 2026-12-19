@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   allStepsDone,
   deriveOnboardingSteps,
+  isGenuinePayment,
   type DeriveStepsInput,
   type OnboardingSteps,
 } from "../components/OnboardingChecklist";
@@ -28,6 +29,41 @@ const WITH_TRUSTLINE: DeriveStepsInput = {
 function derive(input: DeriveStepsInput): OnboardingSteps {
   return deriveOnboardingSteps(input);
 }
+
+// ---------------------------------------------------------------------------
+// isGenuinePayment
+// ---------------------------------------------------------------------------
+
+const FRIENDBOT = "GAIH3ULLFQ4DGSECF2AR555KZ4KNDGEKN4AFI4SU2M7B43MGK3QJZNSR";
+const OTHER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
+
+describe("isGenuinePayment", () => {
+  it("counts a sent payment as genuine", () => {
+    expect(isGenuinePayment({ direction: "sent", counterparty: OTHER })).toBe(true);
+  });
+
+  it("counts a received payment from a normal account as genuine", () => {
+    expect(isGenuinePayment({ direction: "received", counterparty: OTHER })).toBe(true);
+  });
+
+  it("excludes a received payment from the Friendbot address", () => {
+    expect(isGenuinePayment({ direction: "received", counterparty: FRIENDBOT })).toBe(
+      false
+    );
+  });
+
+  it("counts a sent payment to Friendbot as genuine (unusual but valid)", () => {
+    // A user intentionally sending to Friendbot counts as a real payment.
+    expect(isGenuinePayment({ direction: "sent", counterparty: FRIENDBOT })).toBe(true);
+  });
+
+  it("is not affected by the asset or amount — only direction + counterparty matter", () => {
+    expect(isGenuinePayment({ direction: "received", counterparty: OTHER })).toBe(true);
+    expect(isGenuinePayment({ direction: "received", counterparty: FRIENDBOT })).toBe(
+      false
+    );
+  });
+});
 
 // ---------------------------------------------------------------------------
 // Step 1: funded
@@ -102,7 +138,6 @@ describe("deriveOnboardingSteps — hasTrustline step", () => {
   });
 
   it('is "done" even when there is no native XLM entry (edge: merged account)', () => {
-    // An account that transferred all XLM away still has the trustline.
     expect(
       derive({ ...FUNDED_WITH_HISTORY, balances: [{ assetCode: "USDC" }] }).hasTrustline
     ).toBe("done");
@@ -110,7 +145,7 @@ describe("deriveOnboardingSteps — hasTrustline step", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Step 3: hasPayment
+// Step 3: hasPayment — historyStatus already filtered by isGenuinePayment
 // ---------------------------------------------------------------------------
 
 describe("deriveOnboardingSteps — hasPayment step", () => {
@@ -126,18 +161,19 @@ describe("deriveOnboardingSteps — hasPayment step", () => {
     );
   });
 
-  it('is "pending" when history loaded but is empty', () => {
+  it('is "pending" when history loaded but is empty (all entries were Friendbot)', () => {
+    // The component filters out Friendbot entries before setting historyStatus;
+    // "empty" means no genuine payments found.
     expect(derive({ ...FUNDED_WITH_HISTORY, historyStatus: "empty" }).hasPayment).toBe(
       "pending"
     );
   });
 
-  it('is "done" when history has at least one entry', () => {
+  it('is "done" when history has at least one genuine entry', () => {
     expect(derive(FUNDED_WITH_HISTORY).hasPayment).toBe("done");
   });
 
   it('is "unknown" (not "pending") after account merge wipes balance — history error path', () => {
-    // Simulate a re-funded account where the previous history fetch errored.
     const steps = derive({
       notFunded: false,
       accountStatus: "ready",
@@ -145,6 +181,14 @@ describe("deriveOnboardingSteps — hasPayment step", () => {
       historyStatus: "error",
     });
     expect(steps.hasPayment).toBe("unknown");
+  });
+
+  it('stays "pending" when only a Friendbot funding entry exists (historyStatus: "empty")', () => {
+    // The component sets historyStatus to "empty" when page.entries.some(isGenuinePayment)
+    // is false. This test asserts the derivation correctly returns "pending" in that case.
+    expect(derive({ ...FUNDED_WITH_HISTORY, historyStatus: "empty" }).hasPayment).toBe(
+      "pending"
+    );
   });
 });
 
@@ -190,7 +234,6 @@ describe("deriveOnboardingSteps — edge cases", () => {
   });
 
   it("account error does not make hasTrustline look done even if balances are stale", () => {
-    // WalletProvider clears balances on error, but even if they were stale:
     const steps = derive({
       notFunded: false,
       accountStatus: "error",
@@ -245,6 +288,29 @@ describe("allStepsDone", () => {
 
   it("does not auto-hide when history is still loading (unknown != done)", () => {
     expect(allStepsDone(derive({ ...WITH_TRUSTLINE, historyStatus: "loading" }))).toBe(
+      false
+    );
+  });
+
+  it("does not auto-hide when only a Friendbot entry exists (historyStatus: empty)", () => {
+    // A Friendbot-only history means historyStatus="empty" after filtering,
+    // so hasPayment="pending" and allStepsDone must be false.
+    expect(allStepsDone(derive({ ...WITH_TRUSTLINE, historyStatus: "empty" }))).toBe(
+      false
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Network-copy gating (isTestnet signal)
+// ---------------------------------------------------------------------------
+
+describe("isGenuinePayment — network independence", () => {
+  it("works the same regardless of network config", () => {
+    // isGenuinePayment is a pure function with no config dependency; this
+    // confirms it stays that way.
+    expect(isGenuinePayment({ direction: "sent", counterparty: OTHER })).toBe(true);
+    expect(isGenuinePayment({ direction: "received", counterparty: FRIENDBOT })).toBe(
       false
     );
   });

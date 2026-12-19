@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Card, CardTitle } from "./ui/Card";
 import { useWallet } from "./WalletProvider";
 import { stellarConfig } from "../lib/stellar/config";
-import { fetchHistoryPage } from "../lib/stellar/payments";
+import { fetchHistoryPage, type HistoryEntry } from "../lib/stellar/payments";
 import { friendlyErrorMessage } from "../lib/errors";
 
 // ---------------------------------------------------------------------------
@@ -28,9 +28,10 @@ export interface OnboardingSteps {
    */
   hasTrustline: "done" | "pending" | "unknown";
   /**
-   * Account has at least one payment in its history (sent or received).
-   * "unknown" while the history fetch is in flight or if it errored —
-   * a failed fetch must never read as "done" or "pending".
+   * Account has at least one genuine sent or received payment in its history,
+   * excluding auto-funding entries (e.g. Friendbot's create_account op
+   * companion payment). "unknown" while the history fetch is in flight or if
+   * it errored — a failed fetch must never read as "done" or "pending".
    */
   hasPayment: "done" | "pending" | "unknown";
 }
@@ -47,13 +48,36 @@ export interface DeriveStepsInput {
 }
 
 /**
+ * Returns true when a history entry counts as a genuine user-initiated
+ * payment for the purposes of step 3.
+ *
+ * Friendbot on testnet issues a `create_account` operation (filtered out by
+ * `fetchHistoryPage` already) but sometimes accompanies it with a small XLM
+ * `payment` from its own well-known account. We exclude entries whose
+ * counterparty is the testnet Friendbot address so a fresh funding event
+ * does not tick off "Make your first payment" before the user has done
+ * anything intentional. All sent payments and received payments from any
+ * other counterparty count.
+ */
+export function isGenuinePayment(
+  entry: Pick<HistoryEntry, "direction" | "counterparty">
+): boolean {
+  // Friendbot's well-known testnet account address.
+  const FRIENDBOT_ADDRESS = "GAIH3ULLFQ4DGSECF2AR555KZ4KNDGEKN4AFI4SU2M7B43MGK3QJZNSR";
+  if (entry.direction === "received" && entry.counterparty === FRIENDBOT_ADDRESS) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Derive the three onboarding step states from account + history data.
  *
  * Rules:
  * - "unknown" while the relevant data is still loading or errored — a failed
  *   fetch must never read as done.
  * - "done" only when the evidence is unambiguous (funded, non-native balance
- *   present, or at least one history entry exists).
+ *   present, or at least one genuine payment exists).
  * - "pending" otherwise (data loaded, condition not yet met).
  */
 export function deriveOnboardingSteps({
@@ -79,7 +103,7 @@ export function deriveOnboardingSteps({
         ? "pending"
         : "done";
 
-  // --- Step 3: has payment ---
+  // --- Step 3: has genuine payment ---
   const hasPayment: OnboardingSteps["hasPayment"] =
     historyStatus === "loading" || historyStatus === "error"
       ? "unknown"
@@ -218,6 +242,9 @@ function StepRow({ status, label, description, actionLabel, actionHref }: StepRo
  * Visibility rules:
  * - Hidden while the wallet is locked or not yet set up (WalletGate handles
  *   routing; this component never renders without a publicKey).
+ * - Renders nothing until both the dismiss state (from localStorage) and the
+ *   initial step data are resolved, so there is no flash of the card for
+ *   dismissed or all-done users.
  * - Auto-hides once all three steps are "done".
  * - Dismissed state is persisted to localStorage (versioned key) and
  *   survives reload. Corrupted stored state defaults to showing the checklist.
@@ -226,26 +253,47 @@ function StepRow({ status, label, description, actionLabel, actionHref }: StepRo
  *
  * Data sources:
  * - Steps 1 & 2: WalletProvider (account load status, notFunded, balances).
- * - Step 3: a one-time `fetchHistoryPage` call (limit 1) run once when the
- *   account is funded; result is cached in component state for the session.
+ * - Step 3: `fetchHistoryPage` filtered to genuine payments (non-Friendbot).
+ *   Re-runs whenever WalletProvider.fetchedAt changes (i.e. after a manual
+ *   Refresh) so a just-made payment ticks the step without a remount.
  */
 export function OnboardingChecklist() {
-  const { publicKey, notFunded, balances, status: accountStatus } = useWallet();
+  const {
+    publicKey,
+    notFunded,
+    balances,
+    status: accountStatus,
+    fetchedAt,
+  } = useWallet();
 
+  // `dismissReady` gates rendering: false until the localStorage read has
+  // completed after mount. Prevents a flash of the card for dismissed users.
+  const [dismissReady, setDismissReady] = useState(false);
   const [dismissed, setDismissed] = useState<boolean>(false);
   const [historyStatus, setHistoryStatus] = useState<
     "loading" | "empty" | "has-entries" | "error"
   >("loading");
 
   // Read dismiss state from localStorage after mount (not during SSR).
+  // Once read, set dismissReady so the component can decide what to show.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reading from localStorage (external system) on mount
     setDismissed(readDismissed());
+
+    setDismissReady(true);
   }, []);
 
-  // Fetch one history entry to determine step 3 completion. Runs once when
-  // the account is funded and ready; re-runs if publicKey changes (new
-  // wallet session). A failed fetch leaves status as "error" — never "done".
+  // Monotonic token so a slow history fetch can never overwrite a newer one.
+  const historyRequest = useRef(0);
+
+  // Fetch history filtered to genuine payments (excluding Friendbot funding
+  // entries). Re-runs on:
+  //   - publicKey change (new wallet session)
+  //   - accountStatus / notFunded change (account just became funded)
+  //   - fetchedAt change (WalletProvider.refresh() completed — user clicked
+  //     the dashboard Refresh button after making a payment)
+  //
+  // A failed fetch leaves status as "error" — never "done".
   useEffect(() => {
     if (!publicKey || accountStatus === "loading" || notFunded) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- resetting to loading when preconditions not met (external state change)
@@ -256,23 +304,23 @@ export function OnboardingChecklist() {
       setHistoryStatus("error");
       return;
     }
-    let cancelled = false;
+    const request = ++historyRequest.current;
     setHistoryStatus("loading");
     fetchHistoryPage(publicKey)
       .then((page) => {
-        if (cancelled) return;
-        setHistoryStatus(page.entries.length > 0 ? "has-entries" : "empty");
+        if (historyRequest.current !== request) return;
+        const hasGenuine = page.entries.some((e) => isGenuinePayment(e));
+        setHistoryStatus(hasGenuine ? "has-entries" : "empty");
       })
       .catch((e: unknown) => {
-        if (cancelled) return;
+        if (historyRequest.current !== request) return;
         // Log the friendly form; never expose raw errors.
         console.error(friendlyErrorMessage(e));
         setHistoryStatus("error");
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [publicKey, accountStatus, notFunded]);
+    // fetchedAt is intentionally included so a manual Refresh re-runs this
+    // fetch and can tick step 3 without requiring a remount.
+  }, [publicKey, accountStatus, notFunded, fetchedAt]);
 
   const steps = deriveOnboardingSteps({
     notFunded,
@@ -292,6 +340,10 @@ export function OnboardingChecklist() {
     setDismissed(false);
     writeDismissed(false);
   }, []);
+
+  // Don't render until dismiss state is known — prevents flash for dismissed
+  // or all-done users on load.
+  if (!dismissReady) return null;
 
   // Don't render anything if there is no active session — WalletGate
   // handles redirecting to /create or /unlock; we just stay invisible.
@@ -314,6 +366,10 @@ export function OnboardingChecklist() {
     );
   }
 
+  // Gate the testnet-only banner on whether Friendbot is available: its
+  // presence is the reliable signal that this is a testnet deploy.
+  const isTestnet = stellarConfig.friendbotUrl !== null;
+
   return (
     <Card>
       <div className="flex items-start justify-between gap-3">
@@ -327,9 +383,11 @@ export function OnboardingChecklist() {
         </button>
       </div>
 
-      <p className="mb-1 text-xs text-dim">
-        This is testnet — play money only. No real funds are at risk.
-      </p>
+      {isTestnet && (
+        <p className="mb-1 text-xs text-dim">
+          This is testnet — play money only. No real funds are at risk.
+        </p>
+      )}
 
       <ul className="divide-y divide-blush-100" aria-label="Onboarding steps" role="list">
         <StepRow
@@ -363,7 +421,11 @@ export function OnboardingChecklist() {
         <StepRow
           status={steps.hasPayment}
           label="Make your first payment"
-          description="Send XLM or a trusted asset to another account — or share your address to receive one. Each payment settles on the Stellar testnet in a few seconds."
+          description={
+            isTestnet
+              ? "Send XLM or a trusted asset to another account — or share your address to receive one. Each payment settles on the Stellar testnet in a few seconds."
+              : "Send XLM or a trusted asset to another account — or share your address to receive one. Each payment settles on the Stellar network in a few seconds."
+          }
           actionLabel="Send a payment"
           actionHref="/send"
         />
