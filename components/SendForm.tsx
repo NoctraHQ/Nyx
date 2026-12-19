@@ -29,6 +29,7 @@ import {
   type FederationResolution,
 } from "../lib/stellar/federation";
 import { friendlyErrorMessage } from "../lib/errors";
+import { buildPaymentReceiptText } from "../lib/payment-receipt";
 
 /**
  * Federation lookup state for a `name*domain` destination. A resolution is
@@ -107,6 +108,7 @@ export function SendForm() {
     timestamp: string;
   } | null>(null);
   const [copiedReceipt, setCopiedReceipt] = useState(false);
+  const [receiptCopyFallback, setReceiptCopyFallback] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [stage, setStage] = useState<"form" | "review" | "sending" | "done">("form");
   const [feeXlm, setFeeXlm] = useState<string | null>(null);
@@ -411,27 +413,14 @@ export function SendForm() {
   if (stage === "done" && txHash) {
     const r = receipt;
     const copyReceipt = async () => {
-      const lines = [
-        "Nyx payment receipt",
-        `Network: ${r?.network ?? stellarConfig.name}`,
-        `Status: accepted by the network (finality per explorer/history)`,
-        `Hash: ${txHash}`,
-        `Explorer: ${explorerTxUrl(txHash)}`,
-        `Timestamp: ${r?.timestamp ?? ""}`,
-        `To: ${r?.destination ?? ""}`,
-        `Destination fingerprint: ${r?.destinationFingerprint ?? ""}`,
-        `Asset: ${r?.assetCode ?? ""}${r?.assetIssuer ? ` (${r.assetIssuer})` : ""}`,
-        `Amount: ${r?.amount ?? ""}`,
-        `Memo: ${r?.memo ?? "(none)"}`,
-        `Fee quoted: ${r?.feeXlm ?? "unknown"}`,
-      ];
-      const text = lines.join("\n");
+      const text = buildPaymentReceiptText(r, txHash, explorerTxUrl(txHash), stellarConfig.name);
       try {
         await navigator.clipboard.writeText(text);
         setCopiedReceipt(true);
+        setReceiptCopyFallback(null);
         setTimeout(() => setCopiedReceipt(false), 2000);
-      } catch (e) {
-        console.error(friendlyErrorMessage(e));
+      } catch {
+        setReceiptCopyFallback(text);
       }
     };
     return (
@@ -467,7 +456,7 @@ export function SendForm() {
           {r?.memo && (
             <div className="flex justify-between gap-4">
               <dt className="text-dim">Memo</dt>
-              <dd className="text-right text-ink">{r.memo}</dd>
+              <dd className="break-all text-right text-ink">{r.memo}</dd>
             </div>
           )}
           <div className="flex justify-between gap-4">
@@ -504,6 +493,12 @@ export function SendForm() {
             Send another
           </Button>
         </div>
+        {receiptCopyFallback && (
+          <div className="mt-3 space-y-2" role="alert">
+            <p className="text-sm text-danger">Clipboard access failed. Select and copy the receipt text below.</p>
+            <textarea aria-label="Payment receipt text to copy manually" readOnly value={receiptCopyFallback} className="w-full rounded-lg border border-blush-200 bg-white p-2 text-xs text-ink" rows={8} onFocus={(event) => event.currentTarget.select()} />
+          </div>
+        )}
         <p className="mt-3 text-xs text-dim">
           Finality is determined by the explorer and your history, not by this card. No
           receipt data is stored or added to the URL.
