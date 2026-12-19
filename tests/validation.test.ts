@@ -59,6 +59,21 @@ describe("classifyDestinationInput", () => {
     expect(classifyDestinationInput(nearSecret).kind).toBe("secret-key");
   });
 
+  it('returns "secret-key" for a lowercase s…56-char string (case-insensitive detection)', () => {
+    expect(classifyDestinationInput(VALID_SECRET.toLowerCase()).kind).toBe("secret-key");
+  });
+
+  it('returns "secret-key" for a secret pasted with a trailing asterisk (must not bypass via federation path)', () => {
+    // `<secret>*anything` must NOT reach state — the secret check runs
+    // before the federation bypass.
+    const secretWithStar = `${VALID_SECRET}*domain`;
+    expect(classifyDestinationInput(secretWithStar).kind).toBe("secret-key");
+  });
+
+  it('returns "secret-key" for a secret with surrounding whitespace and a trailing asterisk', () => {
+    expect(classifyDestinationInput(`  ${VALID_SECRET}*x  `).kind).toBe("secret-key");
+  });
+
   it('returns "muxed" for a valid M… muxed address', () => {
     expect(classifyDestinationInput(VALID_MUXED).kind).toBe("muxed");
   });
@@ -106,6 +121,15 @@ describe("classifyDestinationInput", () => {
     // the classifier.  Here we just confirm it does not throw.
     const result = classifyDestinationInput("alice*example.com");
     expect(["ok", "invalid"]).toContain(result.kind);
+  });
+
+  it('"ok" carries the trimmed address so a padded paste lands normalised', () => {
+    const result = classifyDestinationInput(`  ${VALID_ADDRESS}  `);
+    expect(result.kind).toBe("ok");
+    if (result.kind === "ok") {
+      expect(result.address).toBe(VALID_ADDRESS);
+      expect(result.address).not.toMatch(/^\s|\s$/);
+    }
   });
 
   it("never throws for adversarial inputs", () => {

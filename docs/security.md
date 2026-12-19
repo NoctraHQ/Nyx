@@ -178,10 +178,12 @@ state, validation, or review. It detects four problem cases:
   produce a redundant second message for these.
 
 Normal typing and autofill of valid addresses are unaffected. Federation
-(`name*domain`) values bypass the classifier and are handled by
-`isFederatedAddress` downstream, as before. The paste guard is UI-only
-defence; `buildSendTransaction` and the signed-XDR path remain the
-authoritative gates and do not change.
+(`name*domain`) values bypass the classifier only after the secret-key check
+passes, and only for a well-formed `name*domain` (non-empty parts on both
+sides of `*`). The paste guard is UI-only defence; `buildSendTransaction`
+and the signed-XDR path remain the authoritative gates and do not change.
+
+## If the user's device is compromised
 
 Advise users (and remember when testing):
 

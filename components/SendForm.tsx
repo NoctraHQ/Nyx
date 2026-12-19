@@ -241,19 +241,16 @@ export function SendForm() {
    * normalised); returns `false` when the value was blocked and cleared.
    */
   const applyDestinationPasteGuard = (value: string): boolean => {
-    // Federation addresses are handled by isFederatedAddress downstream;
-    // the classifier does not need to run on them.
-    if (value.includes("*")) {
-      setDestinationPasteWarning(null);
-      return true;
-    }
-
+    // Run the classifier first — secret-key detection must happen before the
+    // federation bypass so that `<secret>*anything` cannot slip through.
     const result = classifyDestinationInput(value);
 
     if (result.kind === "secret-key") {
       // Clear the field immediately — do not echo the value.
       setDestination("");
       setDestinationEpoch((epoch) => epoch + 1);
+      setSelectedContact(null);
+      setFieldErrors((errs) => ({ ...errs, destination: "" }));
       setDestinationPasteWarning(
         "That looks like a secret key — never share it. " +
           "If you pasted it anywhere public, move your funds to a new wallet immediately."
@@ -264,6 +261,8 @@ export function SendForm() {
     if (result.kind === "muxed") {
       setDestination("");
       setDestinationEpoch((epoch) => epoch + 1);
+      setSelectedContact(null);
+      setFieldErrors((errs) => ({ ...errs, destination: "" }));
       setDestinationPasteWarning(
         "Muxed (M…) addresses are not supported as destinations. " +
           "Ask the recipient for their base G… account address."
@@ -274,6 +273,8 @@ export function SendForm() {
     if (result.kind === "internal-whitespace") {
       setDestination("");
       setDestinationEpoch((epoch) => epoch + 1);
+      setSelectedContact(null);
+      setFieldErrors((errs) => ({ ...errs, destination: "" }));
       setDestinationPasteWarning(
         "The pasted address contains spaces or line breaks. " +
           "Copy the full unbroken address and paste it again."
@@ -281,9 +282,27 @@ export function SendForm() {
       return false;
     }
 
-    // "ok" or "invalid": let the value through (outer whitespace trimmed for
-    // "ok"; "invalid" is left to field-level validation for a user-friendly
-    // error at review time).
+    // Federation addresses (`name*domain`) bypass the classifier — only once
+    // we know the value is not secret-shaped. A bare `*` or a string that
+    // starts or ends with `*` is not a valid fed address and falls through to
+    // normal validation rather than bypassing.
+    const isFed =
+      value.includes("*") &&
+      value.indexOf("*") > 0 &&
+      value.indexOf("*") < value.length - 1;
+    if (isFed) {
+      setDestinationPasteWarning(null);
+      return true;
+    }
+
+    // "ok": store the trimmed, normalised address so a space-padded paste
+    // lands clean without a spurious validation error.
+    if (result.kind === "ok") {
+      setDestinationPasteWarning(null);
+      return true;
+    }
+
+    // "invalid": let the value through; field-level validation will explain.
     setDestinationPasteWarning(null);
     return true;
   };
@@ -602,9 +621,13 @@ export function SendForm() {
             // If blocked the guard already called setDestination("") itself,
             // so we return without updating state again.
             if (!applyDestinationPasteGuard(value)) return;
-            setDestination(value);
+            // Use the classifier's trimmed address when available so a
+            // space-padded paste lands clean without a spurious error.
+            const classified = classifyDestinationInput(value);
+            const normalised = classified.kind === "ok" ? classified.address : value;
+            setDestination(normalised);
             setDestinationEpoch((epoch) => epoch + 1);
-            if (selectedContact && e.target.value.trim() !== selectedContact.address) {
+            if (selectedContact && normalised.trim() !== selectedContact.address) {
               setSelectedContact(null);
             }
           }}

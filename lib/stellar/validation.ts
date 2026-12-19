@@ -58,21 +58,19 @@ export function classifyDestinationInput(raw: string): DestinationClassification
     return { kind: "internal-whitespace" };
   }
 
-  // Secret-key detection. We check structurally rather than via full StrKey
-  // decode so that partial pastes (e.g. a secret with surrounding noise that
-  // trimmed away) and near-misses are still caught.
+  // Secret-key detection runs before the federation bypass so that a secret
+  // pasted as `<secret>*anything` cannot slip through.
   //
   // A Stellar secret seed strkey:
-  //   • starts with 'S'
-  //   • is exactly 56 base32 characters
+  //   • starts with 'S' (or 's' — base32 is case-insensitive on decode)
+  //   • is exactly 56 characters
   //   • has a valid CRC16 checksum
   //
-  // We flag anything that starts with S and is 56 chars without requiring a
-  // valid checksum — a corrupted secret is still a secret paste.
-  if (trimmed.startsWith("S") && trimmed.length === 56) {
-    // Even if the checksum is bad it is still unambiguously a secret-shaped
-    // paste (or someone deliberately crafted a 56-char S-string, which we
-    // also reject to stay safe).
+  // We flag on structural shape: the first 56 chars start with S/s, without
+  // requiring a valid checksum, so corrupted secrets and secrets with extra
+  // trailing content (e.g. `<secret>*domain`) are still caught.
+  const first56 = trimmed.slice(0, 56);
+  if (first56.length === 56 && first56[0].toUpperCase() === "S") {
     return { kind: "secret-key" };
   }
 
