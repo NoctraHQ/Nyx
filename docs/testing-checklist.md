@@ -505,3 +505,45 @@ below is the live testnet check those fixtures cannot do.
       never changes lock/session state.
 - [ ] Lock the wallet with Large text set: unlock screen uses the large
       text and shows no wallet content beyond the stored account hint.
+
+## 28. Recent DEX trades (issue #116)
+
+- [ ] **Trustlines** page → **Recent trades** lists trades newest first for
+      XLM and one trusted asset, with exact amounts and the price labelled
+      "counter per base".
+- [ ] Both pickers list only XLM and assets this account trusts. Choosing
+      the same asset on both sides shows an explanation and loads nothing.
+- [ ] A pair with no trades shows "No recent trades — this asset may be
+      illiquid on testnet", not an error.
+- [ ] **Load more** appends older trades with no repeats, then shows "End of
+      trade history." and the button disappears.
+- [ ] Prices that do not divide evenly show "≈" and a hover tooltip with the
+      exact fraction. Swapping base and counter inverts the price.
+- [ ] Switch to another tab for over a minute and back: it refreshes without
+      duplicating rows, and "updated … ago" is accurate.
+- [ ] Manual testnet check against a pair with known trades; compare a few
+      rows with a block explorer.
+- [ ] While **Load more** is still loading, press **Refresh** on a busy pair:
+      the stale older page is not appended (no gap or duplicate rows).
+- [ ] If Horizon returns records Nyx cannot read, a red notice says how many
+      were not shown and that the list may be incomplete. An all-skipped page
+      does not claim the market is illiquid.
+
+## 29. Anchor fee comparison (issue #123)
+
+- [ ] The component takes an injected data source and makes no network
+      calls; it is covered by `tests/anchor-fees.test.ts` and
+      `tests/components/anchor-fee-table.test.tsx`.
+- [ ] Fields an anchor did not send read "Not advertised", never 0.
+- [ ] With an amount entered, rows sort by total fee, unknown fees follow,
+      and anchors that disabled the direction come last.
+- [ ] Amounts under a minimum or over a maximum are flagged inline and the
+      row stays visible.
+- [ ] Old data is labelled stale and shows its timestamp, and the "final
+      fees are set by the anchor" notice is always visible.
+- [ ] Enter an amount above an anchor's max (or below its min): that row is
+      flagged "Cannot take this amount", stays listed, and ranks after anchors
+      that can take the amount even if its fee is lower.
+- [ ] A disabled anchor shows "Disabled by anchor" in its own anchor cell, is
+      dimmed and sorted last; an anchor with no `enabled` field says
+      "Availability not advertised".
