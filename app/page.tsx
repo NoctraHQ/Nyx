@@ -3,6 +3,7 @@
 import { BalanceList } from "../components/BalanceList";
 import { ClaimableBalances } from "../components/ClaimableBalances";
 import { HistoryList } from "../components/HistoryList";
+import { OnboardingChecklist } from "../components/OnboardingChecklist";
 import { Button } from "../components/ui/Button";
 import { useWallet } from "../components/WalletProvider";
 
@@ -22,6 +23,7 @@ export default function DashboardPage() {
           </div>
         </div>
       )}
+      <OnboardingChecklist />
       <BalanceList />
       <div className="flex justify-end">
         <Button variant="ghost" onClick={() => void refresh()}>
