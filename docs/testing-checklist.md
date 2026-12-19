@@ -505,3 +505,12 @@ below is the live testnet check those fixtures cannot do.
       never changes lock/session state.
 - [ ] Lock the wallet with Large text set: unlock screen uses the large
       text and shows no wallet content beyond the stored account hint.
+## 26. Payment receipt (issue #112)
+
+- [ ] Complete a testnet payment and verify the receipt matches the confirmed review values: destination, asset and issuer, amount, memo (when present), fee, network, hash, timestamp, and explorer link.
+- [ ] For XLM, the receipt and copied summary both say `XLM`, not `native`.
+- [ ] With no memo, neither the receipt card nor copied summary contains a Memo row.
+- [ ] With a custom asset and a memo, the copied summary includes the same asset issuer and memo as the card.
+- [ ] If clipboard access is unavailable, the page displays selectable receipt text with instructions to copy it manually.
+- [ ] Long issuer and memo values wrap without causing horizontal overflow on a narrow viewport.
+- [ ] Use **Send another** and verify the previous receipt is cleared.
