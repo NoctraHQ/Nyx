@@ -18,14 +18,14 @@ export function PriceHistory({assets}:{assets:Asset[]}){
  const min=points.reduce((v,x)=>scaled(x.low)<v?scaled(x.low):v,points.length?scaled(points[0].low):0n);
  const max=points.reduce((v,x)=>scaled(x.high)>v?scaled(x.high):v,points.length?scaled(points[0].high):0n);
  const range=max-min||1n;
- const chart=rows.map((x,i)=>x.tradeCount?`${i*100/Math.max(1,rows.length-1)},${95-Number((scaled(x.close)-min)*80n/range)}`:"").join(" ");
+ let drawing=false; const chart=rows.map((x,i)=>{if(!x.tradeCount){drawing=false;return "";}const point=`${i*100/Math.max(1,rows.length-1)} ${95-Number((scaled(x.close)-min)*80n/range)}`;const command=`${drawing?"L":"M"} ${point}`;drawing=true;return command;}).filter(Boolean).join(" ");
  return <Card><CardTitle>Price history</CardTitle>
  <div className="mb-3 flex flex-wrap gap-3"><label className="text-sm">Trusted asset <select aria-label="Trusted asset" className="ml-2 rounded border p-1" value={selected} onChange={e=>setSelected(e.target.value)}>{assets.map(a=><option key={a.assetIssuer} value={a.assetIssuer}>{a.assetCode}</option>)}</select></label><label className="text-sm">Resolution <select aria-label="Price resolution" className="ml-2 rounded border p-1" value={resolution} onChange={e=>setResolution(e.target.value as Resolution)}><option value="hour">1 hour</option><option value="day">1 day</option></select></label></div>
  <p className="mb-3 text-xs text-warning">Testnet market data may be sparse and is not a reliable monetary price.</p>
  {loading&&<p className="text-xs text-dim">{stale?"Refreshing — showing previous data.":"Loading price history…"}</p>}
  {error&&<p role="alert" className="text-sm text-danger">{error}</p>}
  {summary&&<p className="mb-2 text-sm text-ink">Range {summary.low}–{summary.high} · first close {summary.firstClose} · latest close {summary.lastClose}</p>}
- {points.length>0&&<svg viewBox="0 0 100 100" role="img" aria-label="Closing price chart; see the data table below" className="h-40 w-full overflow-visible"><polyline points={chart} fill="none" stroke="var(--color-blush-500, #D9606F)" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/></svg>}
+ {points.length>0&&<svg viewBox="0 0 100 100" role="img" aria-label="Closing price chart; see the data table below" className="h-40 w-full overflow-visible"><path d={chart} fill="none" stroke="var(--color-blush-500, #D9606F)" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/></svg>}
  <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><caption className="mb-2 text-left text-sm font-medium">Hourly/daily OHLC data (price in XLM per asset)</caption><thead><tr><th>Bucket</th><th>Open</th><th>High</th><th>Low</th><th>Close</th><th>Base vol.</th><th>Trades</th></tr></thead><tbody>{rows.map(r=><tr key={r.timestamp} className="border-t border-blush-200"><td>{new Date(r.timestamp).toLocaleString()}</td><td>{r.tradeCount?r.open:"No trades"}</td><td>{r.tradeCount?r.high:"—"}</td><td>{r.tradeCount?r.low:"—"}</td><td>{r.tradeCount?r.close:"—"}</td><td>{r.baseVolume}</td><td>{r.tradeCount}</td></tr>)}</tbody></table></div>
  </Card>;
 }
