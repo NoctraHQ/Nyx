@@ -1,4 +1,5 @@
 import { ContractInvokeForm } from "../../components/ContractInvokeForm";
+import { SavedContracts } from "../../components/SavedContracts";
 import { ContractMetadata } from "../../components/ContractMetadata";
 import { parseContractDeepLink } from "../../lib/soroban/recent";
 
@@ -16,6 +17,7 @@ export default async function ContractsPage({
   const deepLink = parseContractDeepLink(await searchParams);
   return (
     <div className="flex flex-col gap-4">
+      <SavedContracts />
       <ContractMetadata />
       <ContractInvokeForm
         initialContractId={deepLink.contractId ?? ""}
