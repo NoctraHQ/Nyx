@@ -505,3 +505,19 @@ below is the live testnet check those fixtures cannot do.
       never changes lock/session state.
 - [ ] Lock the wallet with Large text set: unlock screen uses the large
       text and shows no wallet content beyond the stored account hint.
+
+## 26. Price history (issue #117)
+
+- [ ] Load a trusted asset's Horizon trade aggregations for hourly and
+      daily resolutions; the most recent buckets show, not the oldest.
+- [ ] Confirm the chart and OHLC table use the same buckets and values.
+- [ ] Confirm missing buckets show "No trades" and chart gaps, never
+      interpolated prices, and a long no-trade gap does not freeze the tab.
+- [ ] Confirm decimal values retain up to seven places without
+      floating-point rounding.
+- [ ] On testnet, confirm the testnet market-data disclaimer remains
+      visible while loading and after data loads; on mainnet it does not
+      claim the prices are testnet prices.
+- [ ] Change asset and resolution and verify the previous request is
+      cancelled, new data is fetched, and previous data is marked stale
+      while loading and after a fetch error.
