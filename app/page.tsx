@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { BalanceList } from "../components/BalanceList";
 import { ClaimableBalances } from "../components/ClaimableBalances";
+import { DisplayPreferences } from "../components/DisplayPreferences";
 import { HistoryList } from "../components/HistoryList";
 import { Button } from "../components/ui/Button";
 import { useWallet } from "../components/WalletProvider";
@@ -28,7 +29,7 @@ export default function DashboardPage() {
   }, [walletStatus, notFunded, reserve, balances.length]);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-[var(--nyx-list-gap)]">
       {status === "error" && error && (
         <div className="rounded-xl border border-danger/30 bg-danger/5 p-4">
           <p className="text-sm text-danger">{error}</p>
@@ -47,6 +48,7 @@ export default function DashboardPage() {
       </div>
       <ClaimableBalances />
       <HistoryList previouslyFunded={wasFunded} />
+      <DisplayPreferences />
     </div>
   );
 }
