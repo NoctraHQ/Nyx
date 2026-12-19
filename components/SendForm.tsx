@@ -29,6 +29,7 @@ import {
   type FederationResolution,
 } from "../lib/stellar/federation";
 import { friendlyErrorMessage } from "../lib/errors";
+import { deleteMemoTemplate, getMemoTemplates, saveMemoTemplate } from "../lib/memo-templates";
 
 /**
  * Federation lookup state for a `name*domain` destination. A resolution is
@@ -94,6 +95,9 @@ export function SendForm() {
   const [assetKey, setAssetKey] = useState("native");
   const [amount, setAmount] = useState("");
   const [memo, setMemo] = useState("");
+  const [memoTemplates, setMemoTemplates] = useState(() => getMemoTemplates());
+  const [templateName, setTemplateName] = useState("");
+  const [templateError, setTemplateError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<{
     destination: string;
     destinationFingerprint: string;
@@ -682,6 +686,17 @@ export function SendForm() {
           error={fieldErrors.amount}
           hint={`Spendable: ${spendable}`}
         />
+        {!federationMemo && <div className="space-y-2">
+          <label htmlFor="memo-template" className="text-sm font-medium text-ink">Saved memo templates · local only</label>
+          <div className="flex gap-2">
+            <select id="memo-template" className="min-w-0 flex-1 rounded-xl border border-blush-200 bg-white px-3 py-2 text-sm" defaultValue="" onChange={e => {const t=memoTemplates.find(x=>x.name===e.target.value);if(t)setMemo(t.memo);}}>
+              <option value="">Choose a template</option>{memoTemplates.map(t=><option key={t.name} value={t.name}>{t.name}</option>)}
+            </select>
+            <Button variant="ghost" disabled={!memoTemplates.length} onClick={()=>{const el=document.getElementById("memo-template") as HTMLSelectElement|null;const t=memoTemplates.find(x=>x.name===el?.value);if(t){try{setMemoTemplates(deleteMemoTemplate(t.name));}catch(e){setTemplateError(friendlyErrorMessage(e));}}}}>Delete</Button>
+          </div>
+          <div className="flex gap-2"><input aria-label="Template name" value={templateName} onChange={e=>setTemplateName(e.target.value)} placeholder="Template name" className="min-w-0 flex-1 rounded-xl border border-blush-200 px-3 py-2 text-sm"/><Button variant="secondary" onClick={()=>{try{setMemoTemplates(saveMemoTemplate(templateName,memo));setTemplateName("");setTemplateError(null);}catch(e){setTemplateError(friendlyErrorMessage(e));}}}>Save</Button></div>
+          {templateError&&<p role="alert" className="text-xs text-danger">{templateError}</p>}
+        </div>}
         <Input
           label={federationMemo ? "Memo (required by federation)" : "Memo (optional)"}
           placeholder="Up to 28 bytes"
