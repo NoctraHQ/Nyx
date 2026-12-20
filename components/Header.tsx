@@ -14,6 +14,7 @@ const TABS = [
   { href: "/", label: "Dashboard" },
   { href: "/send", label: "Send" },
   { href: "/receive", label: "Receive" },
+  { href: "/receive-request", label: "Receive request" },
   { href: "/streams", label: "Streams" },
   { href: "/trustlines", label: "Trustlines" },
   { href: "/market", label: "Market" },

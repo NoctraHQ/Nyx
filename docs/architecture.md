@@ -36,6 +36,7 @@ in [docs/adr/README.md](adr/README.md); new ones start from the
 │   payments.ts   send-tx building, history paging   │
 │   trustlines.ts changeTrust building               │
 │   streampay.ts  read-only StreamPay stream viewer  │
+│   receive-request.ts  receive requests w/ amount lock + expiry  │
 │   federation.ts SEP-0002 name*domain resolution    │
 │   validation.ts input checks, exact decimals       │
 ├────────────────────────────────────────────────────┤
@@ -157,6 +158,35 @@ Configuration is deploy-time and testnet-only:
 panel explains it is not configured; Nyx never guesses a contract id) and
 `NEXT_PUBLIC_STREAMPAY_APP_URL` enables the claim deep-link. On mainnet the
 panel stays disabled until maintainers decide otherwise.
+
+## ADR — Receive requests are asset-specific with amount lock and expiry
+
+_Listed in the [ADR index](adr/README.md). This record predates the ADR
+process and stays inline here._
+
+- **Status:** accepted (issue #41)
+- **Date:** 2026-12-20
+
+### Context
+
+A receive request lets a receiver share a single copyable string that
+locks the asset, an optional exact amount, an optional memo, and an
+expiry. Payers can use it to know exactly what to send, and the receiver
+can match incoming payments against it.
+
+### Decision
+
+- The contract lives in `lib/stellar/receive-request.ts`, a UI-free module
+  with `encodeRequest` / `decodeRequest` / `isExpired` /
+  `remainingSeconds` / `classifyMatchingPayment`.
+- Encoding is a Nyx-specific pipe-separated payload (`nyx|r|...`).
+- Amounts are compared in BigInt stroops, never floats.
+- Matching classifies payments as exact / partial / over / wrong-asset /
+  wrong-memo / unknown-payment.
+- Expiry uses the wall clock; `isExpired` is true once the clock reaches
+  `expiresAt`.
+- UI lives at `/receive-request` (`components/ReceiveRequestCard.tsx`),
+  including a read-only payment watcher that never signs or submits.
 
 ### How a maintainer would build claiming (not built here)
 

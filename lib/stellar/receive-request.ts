@@ -58,6 +58,16 @@ export interface RequestPaymentRecord {
   createdAt: string;
 }
 
+const AMOUNT_PATTERN = /^\d+(\.\d{1,7})?$/;
+
+function isValidAmountString(value: string): boolean {
+  const trimmed = value.trim();
+  if (!AMOUNT_PATTERN.test(trimmed)) return false;
+  // Reject zero and negative (pattern already rejects signs).
+  const stroops = toStroopsExact(trimmed);
+  return stroops > 0n;
+}
+
 /**
  * Encode a receive request into a copyable string Nyx can read back.
  *
@@ -88,11 +98,12 @@ export function encodeRequest(request: ReceiveRequest): string {
  */
 export function decodeRequest(payload: string): DecodedRequest | null {
   if (!payload || typeof payload !== "string") return null;
-  if (!payload.startsWith("nyx|r|")) return null;
+  const trimmed = payload.trim();
+  if (!trimmed.startsWith("nyx|r|")) return null;
 
-  const rest = payload.slice(6);
+  const rest = trimmed.slice(6);
   const parts = rest.split("|");
-  if (parts.length < 5) return null;
+  if (parts.length < 6) return null;
 
   const receiver = parts[0];
   const assetPart = parts[1];
@@ -104,7 +115,8 @@ export function decodeRequest(payload: string): DecodedRequest | null {
   if (!receiver || !assetPart || !expiresAtPart || !requestId) return null;
 
   const expiresAt = Number(expiresAtPart);
-  if (Number.isNaN(expiresAt) || expiresAt <= 0) return null;
+  if (!Number.isFinite(expiresAt) || !Number.isInteger(expiresAt) || expiresAt <= 0)
+    return null;
 
   let asset: AssetKind;
   if (assetPart === "native") {
@@ -117,19 +129,26 @@ export function decodeRequest(payload: string): DecodedRequest | null {
     asset = { code, issuer };
   }
 
-  const amount = amountPart.trim() || undefined;
-  const memo = memoPart.trim() || undefined;
+  const amountRaw = amountPart.trim();
+  let amount: string | undefined;
+  if (amountRaw !== "") {
+    if (!isValidAmountString(amountRaw)) return null;
+    amount = amountRaw;
+  }
+
+  const memoRaw = memoPart.trim();
+  const memo = memoRaw === "" ? undefined : memoRaw;
 
   return { receiver, asset, amount, memo, expiresAt, requestId };
 }
 
 export function isExpired(request: DecodedRequest): boolean {
-  return Date.now() / 1000 >= request.expiresAt;
+  return Date.now() >= request.expiresAt * 1000;
 }
 
 export function remainingSeconds(request: DecodedRequest): number {
-  const left = request.expiresAt - Date.now() / 1000;
-  return Math.max(0, Math.ceil(left));
+  const leftMs = request.expiresAt * 1000 - Date.now();
+  return Math.max(0, Math.ceil(leftMs / 1000));
 }
 
 /**
@@ -221,8 +240,13 @@ function assetMatches(requested: AssetKind, received: AssetKind): boolean {
  * they reach this point, so this is the matching-time comparison path.
  */
 function toStroopsExact(amount: string): bigint {
-  const trimmed = amount.trim();
+  const trimmed = (amount ?? "").trim();
+  if (trimmed === "") return 0n;
   const [whole, frac = ""] = trimmed.split(".");
   const padded = (frac + "0".repeat(7)).slice(0, 7);
-  return BigInt(whole || "0") * 10_000_000n + BigInt(padded || "0");
+  try {
+    return BigInt(whole || "0") * 10_000_000n + BigInt(padded || "0");
+  } catch {
+    return 0n;
+  }
 }
