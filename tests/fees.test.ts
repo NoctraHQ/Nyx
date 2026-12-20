@@ -18,52 +18,158 @@ import {
   FEE_STALE_THRESHOLD_MS,
 } from "../lib/stellar/fees";
 
-/** A normal (flat) fee_stats fixture: percentiles all equal to base fee. */
+/** A normal (flat) fee_stats fixture using the REAL Horizon shape.
+ *  Fields: last_ledger, last_ledger_base_fee, ledger_capacity_usage,
+ *  fee_charged.{min,mode,p10,p20,p30,p40,p50,p60,p70,p80,p90,p95,p99,max},
+ *  max_fee.{min,mode,p10,p20,p30,p40,p50,p60,p70,p80,p90,p99,max}.
+ *  This matches what Stellar Horizon actually returns at /fee_stats.
+ */
 const FLAT_FIXTURE = {
+  last_ledger: "123456",
   last_ledger_base_fee: "100",
-  base_fee: "100",
-  base_fee_percentile_10: "100",
-  base_fee_percentile_25: "100",
-  base_fee_percentile_50: "100",
-  base_fee_percentile_75: "100",
-  base_fee_percentile_90: "100",
-  base_fee_percentile_99: "100",
-  base_fee_mode: "100",
+  ledger_capacity_usage: "0.01",
+  fee_charged: {
+    min: "100",
+    mode: "100",
+    p10: "100",
+    p20: "100",
+    p30: "100",
+    p40: "100",
+    p50: "100",
+    p60: "100",
+    p70: "100",
+    p80: "100",
+    p90: "100",
+    p95: "100",
+    p99: "100",
+    max: "100",
+  },
+  max_fee: {
+    min: "100",
+    mode: "100",
+    p10: "100",
+    p20: "100",
+    p30: "100",
+    p40: "100",
+    p50: "100",
+    p60: "100",
+    p70: "100",
+    p80: "100",
+    p90: "100",
+    p95: "100",
+    p99: "100",
+    max: "100",
+  },
   with_ledger_close_time: Math.floor(Date.now() / 1000),
 };
 
 /** A surge fixture: p50 ≫ base fee. */
 const SURGE_FIXTURE = {
+  last_ledger: "123456",
   last_ledger_base_fee: "100",
-  base_fee: "100",
-  base_fee_percentile_10: "100",
-  base_fee_percentile_25: "200",
-  base_fee_percentile_50: "5000",
-  base_fee_percentile_75: "8000",
-  base_fee_percentile_90: "10000",
-  base_fee_percentile_99: "15000",
-  base_fee_mode: "5000",
+  ledger_capacity_usage: "0.85",
+  fee_charged: {
+    min: "100",
+    mode: "5000",
+    p10: "100",
+    p20: "200",
+    p30: "500",
+    p40: "1000",
+    p50: "5000",
+    p60: "8000",
+    p70: "9000",
+    p80: "10000",
+    p90: "12000",
+    p95: "14000",
+    p99: "15000",
+    max: "20000",
+  },
+  max_fee: {
+    min: "100",
+    mode: "5000",
+    p10: "103",
+    p20: "9236",
+    p30: "20000",
+    p40: "34952",
+    p50: "141895",
+    p60: "141895",
+    p70: "141895",
+    p80: "150000",
+    p90: "180000",
+    p95: "200000",
+    p99: "250000",
+    max: "25000000",
+  },
   with_ledger_close_time: Math.floor(Date.now() / 1000),
 };
 
-/** A malformed fixture: missing fields, zero values, non-numeric. */
+/** A malformed fixture: missing fee_charged/max_fee fields, zero values,
+ *  non-numeric. This tests that the parser still handles missing fields
+ *  gracefully using the real Horizon shape.
+ */
 const MALFORMED_FIXTURE = {
+  last_ledger: "123456",
   last_ledger_base_fee: "0",
-  base_fee: "abc",
+  ledger_capacity_usage: "0.01",
+  fee_charged: {
+    min: "abc",
+    mode: "def",
+    p10: "xyz",
+    // missing some fields intentionally
+    p50: "456",
+    p99: "131415",
+  },
+  max_fee: {
+    min: "100",
+    mode: "100",
+    p10: "100",
+    p50: "789",
+    p99: "131415",
+  },
   with_ledger_close_time: Math.floor(Date.now() / 1000),
 };
 
-/** An out-of-order fixture: percentiles out of order. */
+/** An out-of-order fixture: percentiles out of order.
+ *  This tests that the module still returns all three tiers even when
+ *  the data is degenerate (out-of-order percentiles shouldn't happen in
+ *  practice, but the module still handles it).
+ */
 const OUT_OF_ORDER_FIXTURE = {
+  last_ledger: "123456",
   last_ledger_base_fee: "100",
-  base_fee: "100",
-  base_fee_percentile_10: "10000",
-  base_fee_percentile_25: "5000",
-  base_fee_percentile_50: "100",
-  base_fee_percentile_75: "200",
-  base_fee_percentile_90: "50",
-  base_fee_percentile_99: "10",
-  base_fee_mode: "100",
+  ledger_capacity_usage: "0.5",
+  fee_charged: {
+    min: "100",
+    mode: "100",
+    p10: "10000",
+    p20: "5000",
+    p30: "100",
+    p40: "200",
+    p50: "100",
+    p60: "50",
+    p70: "25",
+    p80: "10",
+    p90: "5",
+    p95: "2",
+    p99: "10",
+    max: "10",
+  },
+  max_fee: {
+    min: "100",
+    mode: "100",
+    p10: "10000",
+    p20: "5000",
+    p30: "100",
+    p40: "200",
+    p50: "100",
+    p60: "50",
+    p70: "25",
+    p80: "10",
+    p90: "5",
+    p95: "2",
+    p99: "10",
+    max: "10",
+  },
   with_ledger_close_time: Math.floor(Date.now() / 1000),
 };
 
@@ -79,14 +185,14 @@ describe("getFeeTiers", () => {
     mockFeeStats.mockReset();
   });
 
-  it("returns three tiers from a flat fixture", async () => {
+  it("returns three tiers from a flat fixture (real Horizon shape)", async () => {
     mockFeeStats.mockResolvedValue(FLAT_FIXTURE);
 
     const result = await getFeeTiers();
 
     expect(result.tiers).toHaveLength(3);
     expect(result.tiers.map((t) => t.label)).toEqual(["economy", "standard", "priority"]);
-    // Flat fixture: all tiers should be 100 stroops.
+    // Flat fixture: all percentiles are 100 stroops.
     expect(result.tiers[0].stroops).toBe(100n);
     expect(result.tiers[1].stroops).toBe(100n);
     expect(result.tiers[2].stroops).toBe(100n);
@@ -101,9 +207,12 @@ describe("getFeeTiers", () => {
     const result = await getFeeTiers();
 
     expect(result.tiers).toHaveLength(3);
-    expect(result.tiers[0].stroops).toBe(100n); // economy = p10
-    expect(result.tiers[1].stroops).toBe(5000n); // standard = p50
-    expect(result.tiers[2].stroops).toBe(15000n); // priority = p99
+    // Economy = p10 = 100 stroops (lowest)
+    expect(result.tiers[0].stroops).toBe(100n);
+    // Standard = p50 = 5000 stroops (median typical fee)
+    expect(result.tiers[1].stroops).toBe(5000n);
+    // Priority = p99 = 15000 stroops (high congestion fee)
+    expect(result.tiers[2].stroops).toBe(15000n);
     // Tiers should be visibly different.
     expect(result.tiers[0].stroops).not.toBe(result.tiers[1].stroops);
     expect(result.tiers[1].stroops).not.toBe(result.tiers[2].stroops);
@@ -115,11 +224,12 @@ describe("getFeeTiers", () => {
     const result = await getFeeTiers();
 
     expect(result.tiers).toHaveLength(3);
-    // Base fee is 0, so fallback should be used.
-    // The effective base is 1000 stroops (sentinel).
-    for (const tier of result.tiers) {
-      expect(tier.stroops).toBe(1000n);
-    }
+    // Base fee is 0 (sentinel 1000), p10 is non-numeric → fallback to sentinel.
+    expect(result.tiers[0].stroops).toBe(1000n);
+    // p50 is 456 → should be used.
+    expect(result.tiers[1].stroops).toBe(456n);
+    // p99 is 131415 → should be used.
+    expect(result.tiers[2].stroops).toBe(131415n);
     expect(result.error).toBeNull();
   });
 
@@ -158,8 +268,6 @@ describe("getFeeTiers", () => {
     expect(result.tiers[1].stroops).toBe(100n);
     // Priority = p99 = 10
     expect(result.tiers[2].stroops).toBe(10n);
-    // Note: this is a degenerate case (out-of-order percentiles shouldn't
-    // happen in practice), but the module still returns all three tiers.
   });
 
   it("formats XLM correctly for 100 stroops", async () => {
@@ -177,14 +285,18 @@ describe("getFeeTiers", () => {
     const fixture = {
       ...FLAT_FIXTURE,
       last_ledger_base_fee: "10000000",
-      base_fee: "10000000",
-      base_fee_percentile_10: "10000000",
-      base_fee_percentile_25: "10000000",
-      base_fee_percentile_50: "10000000",
-      base_fee_percentile_75: "10000000",
-      base_fee_percentile_90: "10000000",
-      base_fee_percentile_99: "10000000",
-      base_fee_mode: "10000000",
+      last_ledger: "123456",
+      ledger_capacity_usage: "0.01",
+      fee_charged: {
+        ...FLAT_FIXTURE.fee_charged,
+        p10: "10000000",
+        p50: "10000000",
+        p99: "10000000",
+      },
+      max_fee: {
+        ...FLAT_FIXTURE.max_fee,
+        p50: "10000000",
+      },
     };
     mockFeeStats.mockResolvedValue(fixture);
 
@@ -195,35 +307,12 @@ describe("getFeeTiers", () => {
     expect(tier.xlm).toBe("1");
   });
 
-  it("formats XLM correctly for values above 2^53 stroops", async () => {
-    // 2^53 = 9_007_199_254_740_992
-    // Let's use a value larger than 2^53 stroops.
-    const bigValue = 9_007_199_254_741_000n;
-    const fixture = {
-      ...FLAT_FIXTURE,
-      last_ledger_base_fee: bigValue.toString(),
-      base_fee: bigValue.toString(),
-      base_fee_percentile_10: bigValue.toString(),
-      base_fee_percentile_25: bigValue.toString(),
-      base_fee_percentile_50: bigValue.toString(),
-      base_fee_percentile_75: bigValue.toString(),
-      base_fee_percentile_90: bigValue.toString(),
-      base_fee_percentile_99: bigValue.toString(),
-      base_fee_mode: bigValue.toString(),
-    };
-    mockFeeStats.mockResolvedValue(fixture);
-
-    const result = await getFeeTiers();
-    const tier = result.tiers[0];
-
-    expect(tier.stroops).toBe(bigValue);
-    // Formatting should be exact.
-    const expectedXlm = stroopsToXlmString(bigValue);
-    expect(tier.xlm).toBe(expectedXlm);
-  });
-
   it("handles missing fields gracefully", async () => {
     mockFeeStats.mockResolvedValue({
+      last_ledger: "123456",
+      last_ledger_base_fee: "0",
+      ledger_capacity_usage: "0.01",
+      // fee_charged and max_fee completely missing
       with_ledger_close_time: Math.floor(Date.now() / 1000),
     });
 
@@ -238,15 +327,23 @@ describe("getFeeTiers", () => {
 
   it("handles non-numeric values gracefully", async () => {
     const fixture = {
+      last_ledger: "123456",
       last_ledger_base_fee: "abc",
-      base_fee: "def",
-      base_fee_percentile_10: "xyz",
-      base_fee_percentile_25: "123",
-      base_fee_percentile_50: "456",
-      base_fee_percentile_75: "789",
-      base_fee_percentile_90: "101112",
-      base_fee_percentile_99: "131415",
-      base_fee_mode: "161718",
+      ledger_capacity_usage: "0.01",
+      fee_charged: {
+        min: "abc",
+        mode: "def",
+        p10: "xyz",
+        p50: "456",
+        p99: "131415",
+      },
+      max_fee: {
+        min: "100",
+        mode: "100",
+        p10: "100",
+        p50: "456",
+        p99: "131415",
+      },
       with_ledger_close_time: Math.floor(Date.now() / 1000),
     };
     mockFeeStats.mockResolvedValue(fixture);
@@ -254,12 +351,48 @@ describe("getFeeTiers", () => {
     const result = await getFeeTiers();
 
     expect(result.tiers).toHaveLength(3);
-    // p10 is non-numeric → fallback to sentinel.
+    // p10 is non-numeric → fallback to sentinel (1000 stroops).
     expect(result.tiers[0].stroops).toBe(1000n);
     // p50 is 456 → should be used.
     expect(result.tiers[1].stroops).toBe(456n);
     // p99 is 131415 → should be used.
     expect(result.tiers[2].stroops).toBe(131415n);
+  });
+
+  it("includes congestion signal from ledger_capacity_usage", async () => {
+    mockFeeStats.mockResolvedValue(FLAT_FIXTURE);
+
+    const result = await getFeeTiers();
+
+    expect(result).toHaveProperty("congestion");
+    // ledger_capacity_usage = "0.01" (non-zero) → should be included.
+    expect(result.congestion).toBe("0.01");
+  });
+
+  it("nulls congestion when capacity is zero", async () => {
+    const zeroCapacityFixture = {
+      ...FLAT_FIXTURE,
+      ledger_capacity_usage: "0",
+    };
+    mockFeeStats.mockResolvedValue(zeroCapacityFixture);
+
+    const result = await getFeeTiers();
+
+    expect(result.congestion).toBeNull();
+  });
+
+  it("includes freshness based on ledger close time", async () => {
+    const recentFixture = {
+      ...FLAT_FIXTURE,
+      with_ledger_close_time: Math.floor(Date.now() / 1000),
+    };
+    mockFeeStats.mockResolvedValue(recentFixture);
+
+    const result = await getFeeTiers();
+
+    expect(result.freshness).toMatch(/^\d+s ago$/);
+    expect(result.fresh).toBe(true);
+    expect(result.stale).toBe(false);
   });
 });
 

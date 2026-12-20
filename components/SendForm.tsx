@@ -105,6 +105,9 @@ export function SendForm() {
     stale: boolean;
     freshness: string;
   } | null>(null);
+  // Monotonic token so a slow fee_stats response can never overwrite a newer
+  // estimate (refresh race protection).
+  const feeRequest = useRef(0);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastRefresh, setLastRefresh] = useState(0);
@@ -312,8 +315,11 @@ export function SendForm() {
     // entering review and block if the answer moved since confirmation.
     if (!(await recheckFederation())) return;
     setStage("review");
+    const request = ++feeRequest.current;
     try {
       const { tiers, fresh, stale, freshness, error } = await getFeeTiers();
+      // Drop stale responses so an old estimate can't overwrite a newer one.
+      if (feeRequest.current !== request) return;
       if (error) {
         setFeeXlm(null);
         setError("Could not estimate the network fee. You can still continue.");
@@ -325,6 +331,7 @@ export function SendForm() {
         setFeeFreshness({ fresh, stale, freshness });
       }
     } catch (e) {
+      if (feeRequest.current !== request) return;
       console.error(friendlyErrorMessage(e));
       setFeeXlm(null);
       setError("Could not estimate the network fee. You can still continue.");

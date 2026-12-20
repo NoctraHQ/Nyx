@@ -23,45 +23,84 @@ export type FeeTier = {
 
 /** Raw fields from Horizon's fee_stats endpoint. */
 interface FeeStatsRaw {
+  /** The last ledger's sequence number. */
+  last_ledger: string;
+  /** The base fee as defined in the last ledger (stroops). */
   last_ledger_base_fee: string;
-  base_fee: string;
-  base_fee_percentile_10: string;
-  base_fee_percentile_25: string;
-  base_fee_percentile_50: string;
-  base_fee_percentile_75: string;
-  base_fee_percentile_90: string;
-  base_fee_percentile_99: string;
-  base_fee_mode: string;
+  /** Average capacity usage over the last 5 ledgers (0 is no usage, 1.0 is full). */
+  ledger_capacity_usage: string;
+  /** Fee distribution over the last 5 ledgers. */
+  fee_charged: {
+    min: string;
+    mode: string;
+    p10: string;
+    p50: string;
+    p90: string;
+    p99: string;
+    max: string;
+  };
+  /** Maximum fee distribution over the last 5 ledgers. */
+  max_fee: {
+    min: string;
+    mode: string;
+    p10: string;
+    p50: string;
+    p90: string;
+    max: string;
+  };
+  /** Last ledger close time (unix timestamp in seconds). */
   with_ledger_close_time: number;
 }
 
 /** Parse the Horizon fee_stats response into a structured object.
  *  Missing or non-numeric fields default to "0" so callers can safely
- *  BigInt-parse without throwing. */
+ *  BigInt-parse without throwing.
+ */
 function parseFeeStats(raw: Record<string, unknown>): FeeStatsRaw {
-  const safeBigInt = (val: unknown): string => {
+  const safeString = (val: unknown): string => {
     if (typeof val === "number") return String(val);
     if (typeof val === "string") return val;
     return "0";
   };
 
+  const charged = raw.fee_charged as Record<string, unknown> | undefined;
+  const maxFee = raw.max_fee as Record<string, unknown> | undefined;
+
   return {
-    last_ledger_base_fee: safeBigInt(raw.last_ledger_base_fee ?? raw.base_fee ?? "0"),
-    base_fee: safeBigInt(raw.base_fee ?? "0"),
-    base_fee_percentile_10: safeBigInt(raw.base_fee_percentile_10 ?? "0"),
-    base_fee_percentile_25: safeBigInt(raw.base_fee_percentile_25 ?? "0"),
-    base_fee_percentile_50: safeBigInt(raw.base_fee_percentile_50 ?? "0"),
-    base_fee_percentile_75: safeBigInt(raw.base_fee_percentile_75 ?? "0"),
-    base_fee_percentile_90: safeBigInt(raw.base_fee_percentile_90 ?? "0"),
-    base_fee_percentile_99: safeBigInt(raw.base_fee_percentile_99 ?? "0"),
-    base_fee_mode: safeBigInt(raw.base_fee_mode ?? "0"),
+    last_ledger: safeString(raw.last_ledger ?? raw.last_ledger_base_fee ?? "0"),
+    last_ledger_base_fee: safeString(raw.last_ledger_base_fee ?? "0"),
+    ledger_capacity_usage:
+      typeof raw.ledger_capacity_usage === "string" ? raw.ledger_capacity_usage : "0",
+    fee_charged: {
+      min: safeString(loaded(charged, "min")),
+      mode: safeString(loaded(charged, "mode")),
+      p10: safeString(loaded(charged, "p10")),
+      p50: safeString(loaded(charged, "p50")),
+      p90: safeString(loaded(charged, "p90")),
+      p99: safeString(loaded(charged, "p99")),
+      max: safeString(loaded(charged, "max")),
+    },
+    max_fee: {
+      min: safeString(loaded(maxFee, "min")),
+      mode: safeString(loaded(maxFee, "mode")),
+      p10: safeString(loaded(maxFee, "p10")),
+      p50: safeString(loaded(maxFee, "p50")),
+      p90: safeString(loaded(maxFee, "p90")),
+      max: safeString(loaded(maxFee, "max")),
+    },
     with_ledger_close_time:
       typeof raw.with_ledger_close_time === "number" ? raw.with_ledger_close_time : 0,
   };
 }
 
+/** Helper: get a field from a charged/maxFee object, defaulting to "0". */
+function loaded(obj: Record<string, unknown> | undefined, key: string): unknown {
+  return obj?.[key] ?? "0";
+}
+
 /** Validate that a stroop value is a reasonable positive number.
- *  Returns false for zero, negative, or implausibly large values. */
+ *  Returns false for zero, negative, or implausibly large values.
+ */
 function isReasonableStroops(stroops: bigint): boolean {
   // Threshold: 10 quadrillion stroops (1 billion XLM) — high enough to
   // allow extreme congestion values but still filter absurd overflow.
@@ -69,7 +108,8 @@ function isReasonableStroops(stroops: bigint): boolean {
 }
 
 /** Convert stroops (1 XLM = 10_000_000 stroops) to a 7-decimal XLM string.
- *  No floats are used in the calculation; the result is exact. */
+ *  No floats are used in the calculation; the result is exact.
+ */
 function stroopsToXlm(stroops: bigint): string {
   const whole = stroops / 10_000_000n;
   const frac = (stroops % 10_000_000n).toString().padStart(7, "0").replace(/0+$/, "");
@@ -83,12 +123,13 @@ function stroopsToXlm(stroops: bigint): string {
  *    - priority → p99 percentile (high congestion fee)
  *
  *  If a percentile is zero or unreasonable, it falls back to the last-ledger
- *  base fee.  When p50 is close to the base fee (flat network), the tiers
+ *  base fee. When p50 is close to the base fee (flat network), the tiers
  *  collapse gracefully — they remain distinct labels but show similar values.
  *  When p50 ≫ base fee (surge), the tiers are visibly different.
  *
  *  @param stats Parsed fee_stats from Horizon.
- *  @returns Three fee tiers with stroops, XLM, and percentile metadata. */
+ *  @returns Three fee tiers with stroops, XLM, and percentile metadata.
+ */
 function deriveTiers(stats: FeeStatsRaw): FeeTier[] {
   // Parse all percentile/stroop values safely; fall back to 0 if invalid.
   const parseStroops = (val: string): bigint => {
@@ -101,13 +142,11 @@ function deriveTiers(stats: FeeStatsRaw): FeeTier[] {
   };
 
   const base = parseStroops(stats.last_ledger_base_fee);
-  const p10 = parseStroops(stats.base_fee_percentile_10);
-  const p25 = parseStroops(stats.base_fee_percentile_25);
-  const p50 = parseStroops(stats.base_fee_percentile_50);
-  const p75 = parseStroops(stats.base_fee_percentile_75);
-  const p90 = parseStroops(stats.base_fee_percentile_90);
-  const p99 = parseStroops(stats.base_fee_percentile_99);
-  const mode = parseStroops(stats.base_fee_mode);
+  const p10 = parseStroops(stats.fee_charged.p10);
+  const p50 = parseStroops(stats.fee_charged.p50);
+  const p99 = parseStroops(stats.fee_charged.p99);
+  const mode = parseStroops(stats.fee_charged.mode);
+  const maxP50 = parseStroops(stats.max_fee.p50);
 
   // Effective base fee: use the last-ledger base fee if it is reasonable,
   // otherwise a small sentinel so the UI never displays "0 stroops".
@@ -115,14 +154,14 @@ function deriveTiers(stats: FeeStatsRaw): FeeTier[] {
 
   // Derive each tier:
   //   economy  = max(p10, effectiveBase)   — lowest reasonable fee
-  //   standard = max(p50, p25, effectiveBase) — typical fee
+  //   standard = max(p50, effectiveBase)   — typical fee
   //   priority = max(p99, mode, effectiveBase)   — high congestion fee
   //
   // The max() ensures we never drop below the protocol base fee, and the
-  // fallback to effectiveBase prevents zero/ unreasonable values from
+  // fallback to effectiveBase prevents zero/unreasonable values from
   // surfacing in the UI.
   const economyStroops = p10 > 0n ? p10 : effectiveBase;
-  const standardStroops = p50 > 0n ? p50 : p25 > 0n ? p25 : effectiveBase;
+  const standardStroops = p50 > 0n ? p50 : effectiveBase;
   const priorityStroops = p99 > 0n ? p99 : mode > 0n ? mode : effectiveBase;
 
   // Helper to build a FeeTier.
@@ -156,7 +195,8 @@ function deriveTiers(stats: FeeStatsRaw): FeeTier[] {
  *
  *  @returns An object with the three tiers, a freshness flag, and any error
  *           message. The caller can display the tiers, show a "stale" banner,
- *           or fall back to a base-fee-only display. */
+ *           or fall back to a base-fee-only display.
+ */
 export async function getFeeTiers(): Promise<{
   /** The three derived tiers (economy/standard/priority). */
   tiers: FeeTier[];
@@ -168,6 +208,8 @@ export async function getFeeTiers(): Promise<{
   freshness: string;
   /** Error message when the fetch failed entirely, or null. */
   error: string | null;
+  /** The congestion signal from Horizon (ledger_capacity_usage), or null. */
+  congestion: string | null;
 }> {
   const now = Date.now();
 
@@ -210,11 +252,20 @@ export async function getFeeTiers(): Promise<{
       stale: false,
       freshness: "fetch failed",
       error: fetchError ?? "Could not reach Horizon fee stats",
+      congestion: null,
     };
   }
 
   // 3️⃣ Check data freshness against the ledger close time.
-  const ledgerAgeSec = now - stats.with_ledger_close_time * 1000;
+  // Horizon's fee_stats does not return a timestamp, so a missing value
+  // (0) is treated as "just fetched" (use the fetch time as the reference)
+  // rather than as infinitely stale — otherwise every real response would
+  // be flagged stale and presented as out-of-date.
+  const ledgerCloseTime =
+    stats.with_ledger_close_time > 0
+      ? stats.with_ledger_close_time
+      : Math.floor(now / 1000);
+  const ledgerAgeSec = now - ledgerCloseTime * 1000;
   const isStale = ledgerAgeSec > FEE_STALE_THRESHOLD_MS;
 
   let freshness: string;
@@ -228,21 +279,25 @@ export async function getFeeTiers(): Promise<{
   // 4️⃣ Derive the three tiers from the parsed stats.
   const tiers = deriveTiers(stats);
 
+  // 5️⃣ Extract the congestion signal (ledger capacity usage).
+  const congestion =
+    stats.ledger_capacity_usage === "0" ? null : stats.ledger_capacity_usage;
+
   return {
     tiers,
     fresh: !isStale,
     stale: isStale,
     freshness,
     error: null,
+    congestion,
   };
 }
 
 /** Return a single, clearly-labelled base-fee display to use when the
  *  estimator cannot produce valid tiers (e.g. complete Horizon outage).
- *  This is the fallback the UI should render when `fallback` is true or
- *  `stale` is true and the user prefers a simple view.
  *
- *  @returns Stroops and XLM for the protocol base fee, plus a label. */
+ *  @returns Stroops and XLM for the protocol base fee, plus a label.
+ */
 export function getBaseFeeFallback(): {
   stroops: bigint;
   xlm: string;
