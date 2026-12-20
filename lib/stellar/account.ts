@@ -11,6 +11,9 @@ import {
 } from "./reserves";
 import { stroopsToAmount } from "./validation";
 
+/** Per-sub-entry (trustline) reserve as a decimal XLM string (fallback base reserve). */
+export const PER_ENTRY_RESERVE_XLM = stroopsToAmount(ESTIMATED_BASE_RESERVE_STROOPS);
+
 /**
  * Loading accounts, balances, and reserve information from Horizon.
  */

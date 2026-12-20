@@ -16,6 +16,10 @@ import {
   simulateTrustlinePreflight,
   type PreflightSeverity,
 } from "../lib/stellar/trustline-preflight";
+import {
+  validateTrustlineLimit,
+  trustlineLimitReviewCopy,
+} from "../lib/stellar/trustline-limit";
 import { friendlyErrorMessage } from "../lib/errors";
 import { stellarConfig } from "../lib/stellar/config";
 import { deriveAccountLifecycle, describeLifecycleError } from "../lib/stellar/lifecycle";
@@ -143,6 +147,10 @@ export function TrustlineManager() {
   const [issuer, setIssuer] = useState("");
   const [debouncedCode, setDebouncedCode] = useState("");
   const [debouncedIssuer, setDebouncedIssuer] = useState("");
+  // Optional custom trustline limit. Empty means Unlimited (the default).
+  // Custom limits are maintainer-gated, so the field is disabled below and
+  // the builder still always uses the unlimited limit.
+  const [limit, setLimit] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<"add" | string | null>(null);
   const [result, setResult] = useState<string | null>(null);
@@ -257,6 +265,11 @@ export function TrustlineManager() {
     if (!isValidIssuer(issuer)) {
       errs.issuer = "Issuer must be a valid Stellar account address (G…).";
     }
+    // Asset code and issuer validation run before limit validation errors.
+    if (Object.keys(errs).length === 0) {
+      const limitError = validateTrustlineLimit(limit);
+      if (limitError) errs.limit = limitError;
+    }
     setFieldErrors(errs);
     if (Object.keys(errs).length > 0) return;
     if (!account) {
@@ -277,6 +290,7 @@ export function TrustlineManager() {
       setResult(`Trustline added. Tx: ${hash.slice(0, 16)}…`);
       setCode("");
       setIssuer("");
+      setLimit("");
       await refresh();
     } catch (e) {
       console.error(friendlyErrorMessage(e));
@@ -460,6 +474,16 @@ export function TrustlineManager() {
             error={fieldErrors.issuer}
             hint="The account that issued the asset. Verify it with the issuer's docs."
           />
+          <Input
+            label="Trustline limit (optional)"
+            placeholder="Unlimited"
+            value={limit}
+            onChange={(e) => setLimit(e.target.value)}
+            error={fieldErrors.limit}
+            disabled
+            hint="Disabled: custom limits are not wired yet (maintainer-gated, follow-up #204). This build always creates an unlimited trustline."
+          />
+          <p className="text-xs text-dim">Review: {trustlineLimitReviewCopy(limit)}</p>
           {showPreflight && (
             <div
               data-testid="trustline-preflight"
