@@ -64,18 +64,22 @@ export function Header() {
     <header className="border-b border-blush-200 bg-white">
       <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
         <div className="flex items-center gap-6">
-          <Link href="/" className="text-xl font-bold tracking-tight text-blush-500">
+          <Link href="/" className="text-xl font-bold tracking-tight text-blush-700">
             Nyx
           </Link>
           {!isCreate && (
-            <nav className="hidden items-center gap-1 sm:flex">
+            <nav
+              aria-label="Primary navigation"
+              className="hidden items-center gap-1 sm:flex"
+            >
               {TABS.map((tab) => (
                 <Link
                   key={tab.href}
                   href={tab.href}
+                  aria-current={pathname === tab.href ? "page" : undefined}
                   className={`rounded-xl px-3 py-1.5 text-sm transition-colors ${
                     pathname === tab.href
-                      ? "bg-blush-100 font-medium text-blush-600"
+                      ? "bg-blush-100 font-medium text-blush-700"
                       : "text-dim hover:text-ink"
                   }`}
                 >
@@ -87,7 +91,7 @@ export function Header() {
         </div>
         <div className="flex items-center gap-3">
           <RpcHealthBadge />
-          <span className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-600">
+          <span className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-700">
             {stellarConfig.name}
           </span>
           {publicKey && (
@@ -117,14 +121,18 @@ export function Header() {
         </div>
       </div>
       {!isCreate && walletStatus === "unlocked" && (
-        <nav className="flex items-center gap-1 overflow-x-auto border-t border-blush-200 px-4 py-2 sm:hidden">
+        <nav
+          aria-label="Mobile navigation"
+          className="flex items-center gap-1 overflow-x-auto border-t border-blush-200 px-4 py-2 sm:hidden"
+        >
           {TABS.map((tab) => (
             <Link
               key={tab.href}
               href={tab.href}
+              aria-current={pathname === tab.href ? "page" : undefined}
               className={`rounded-xl px-3 py-1.5 text-sm ${
                 pathname === tab.href
-                  ? "bg-blush-100 font-medium text-blush-600"
+                  ? "bg-blush-100 font-medium text-blush-700"
                   : "text-dim"
               }`}
             >

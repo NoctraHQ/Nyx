@@ -271,7 +271,7 @@ export function BalanceList({
             type="button"
             disabled={busy || status === "loading"}
             onClick={() => void refresh()}
-            className="text-sm font-medium text-blush-500 hover:text-blush-600 disabled:opacity-50"
+            className="inline-flex min-h-[var(--nyx-control-min-height)] items-center text-sm font-medium text-blush-700 underline underline-offset-2 hover:text-blush-600 disabled:opacity-50"
           >
             Refresh
           </button>
@@ -280,7 +280,7 @@ export function BalanceList({
               type="button"
               disabled={busy}
               onClick={() => void fund()}
-              className="text-sm font-medium text-blush-500 hover:text-blush-600 disabled:opacity-50"
+              className="inline-flex min-h-[var(--nyx-control-min-height)] items-center text-sm font-medium text-blush-700 underline underline-offset-2 hover:text-blush-600 disabled:opacity-50"
             >
               {funding === "requesting"
                 ? "Asking Friendbot…"
@@ -318,7 +318,9 @@ export function BalanceList({
       <div className="flex items-center justify-between">
         <CardTitle>Balance</CardTitle>
         {status === "loading" && balances.length > 0 && (
-          <span className="text-xs text-dim">Refreshing…</span>
+          <span role="status" aria-live="polite" className="text-xs text-dim">
+            Refreshing…
+          </span>
         )}
       </div>
       {status === "error" && error && (
@@ -386,7 +388,7 @@ export function BalanceList({
                 )}
                 {assetBreakdown && (
                   <details className="mt-1">
-                    <summary className="cursor-pointer text-xs font-medium text-blush-500">
+                    <summary className="cursor-pointer py-1 text-xs font-medium text-blush-700 underline underline-offset-2">
                       Why isn&apos;t it all available?
                     </summary>
                     <dl className="mt-2 space-y-1 text-xs text-dim">

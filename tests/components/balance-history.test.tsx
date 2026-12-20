@@ -9,15 +9,19 @@ import { click, createHarness, flush, type Harness } from "./helpers";
 /** BalanceList + HistoryList states (issues #86, #52). */
 
 let wallet: Record<string, unknown>;
-const fetchHistoryPage = vi.fn();
+const fetchAccountHistoryPage = vi.fn();
 
 vi.mock("../../components/WalletProvider", () => ({
   useWallet: () => wallet,
 }));
 
-vi.mock("../../lib/stellar/payments", () => ({
-  fetchHistoryPage: (...args: unknown[]) => fetchHistoryPage(...args),
-}));
+vi.mock("../../lib/stellar/history", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/stellar/history")>();
+  return {
+    ...actual,
+    fetchAccountHistoryPage: (...args: unknown[]) => fetchAccountHistoryPage(...args),
+  };
+});
 
 const ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 
@@ -93,7 +97,7 @@ function baseWallet() {
 let h: Harness;
 beforeEach(() => {
   wallet = baseWallet();
-  fetchHistoryPage.mockReset();
+  fetchAccountHistoryPage.mockReset();
   h = createHarness();
 });
 afterEach(async () => {
@@ -139,7 +143,7 @@ describe("BalanceList", () => {
 describe("HistoryList", () => {
   it("loading then empty", async () => {
     let resolvePage: (v: unknown) => void = () => {};
-    fetchHistoryPage.mockImplementation(
+    fetchAccountHistoryPage.mockImplementation(
       () => new Promise((resolve) => (resolvePage = resolve))
     );
     await h.render(<HistoryList />);
@@ -150,19 +154,20 @@ describe("HistoryList", () => {
   });
 
   it("error state is announced and distinct from empty", async () => {
-    fetchHistoryPage.mockRejectedValue(new Error("horizon unreachable"));
+    fetchAccountHistoryPage.mockRejectedValue(new Error("horizon unreachable"));
     await h.render(<HistoryList />);
     await flush();
     expect(h.text()).toContain("horizon unreachable");
     expect(h.text()).not.toContain("No transactions yet");
   });
 
-  it("populated rows show direction, amount, asset, counterparty; load more pages", async () => {
-    fetchHistoryPage
+  it("populated rows show direction, amount, asset, counterparty; load more pages to end of history", async () => {
+    fetchAccountHistoryPage
       .mockResolvedValueOnce({
         entries: [
           {
             id: "1",
+            operationType: "payment",
             direction: "received",
             amount: "5",
             assetCode: "native",
@@ -174,6 +179,7 @@ describe("HistoryList", () => {
           },
           {
             id: "2",
+            operationType: "payment",
             direction: "sent",
             amount: "2.5",
             assetCode: "USDC",
@@ -193,13 +199,69 @@ describe("HistoryList", () => {
     expect(h.text()).toContain("failed");
     await click(h.button("Load more"));
     await flush();
-    expect(fetchHistoryPage).toHaveBeenCalledTimes(2);
+    expect(fetchAccountHistoryPage).toHaveBeenCalledTimes(2);
     expect(h.text()).toContain("+5 XLM"); // first page retained
+    expect(h.text()).toContain("beginning of this account's history");
+  });
+
+  it("keeps loaded rows visible on later-page error and retries from the same cursor", async () => {
+    fetchAccountHistoryPage
+      .mockResolvedValueOnce({
+        entries: [
+          {
+            id: "10",
+            pagingToken: "10",
+            operationType: "payment",
+            direction: "received",
+            amount: "5",
+            assetCode: "native",
+            counterparty: ISSUER,
+            createdAt: "2026-12-18T00:00:00Z",
+            successful: true,
+            hash: "hash10",
+          },
+        ],
+        nextCursor: "cursor-10",
+      })
+      .mockRejectedValueOnce(new Error("page 2 failed"))
+      .mockResolvedValueOnce({
+        entries: [
+          {
+            id: "9",
+            pagingToken: "9",
+            operationType: "payment",
+            direction: "sent",
+            amount: "1",
+            assetCode: "native",
+            counterparty: ISSUER,
+            createdAt: "2026-12-17T00:00:00Z",
+            successful: true,
+            hash: "hash9",
+          },
+        ],
+        nextCursor: null,
+      });
+
+    await h.render(<HistoryList />);
+    await flush();
+    await click(h.button("Load more"));
+    await flush();
+    expect(h.text()).toContain("+5 XLM");
+    expect(h.text()).toContain("page 2 failed");
+
+    await click(h.button("Retry page"));
+    await flush();
+    expect(fetchAccountHistoryPage).toHaveBeenLastCalledWith(
+      "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+      "cursor-10"
+    );
+    expect(h.text()).toContain("+5 XLM");
+    expect(h.text()).toContain("−1 XLM");
   });
 
   it("async resolution after unmount does not throw or warn-set state", async () => {
     let resolvePage: (v: unknown) => void = () => {};
-    fetchHistoryPage.mockImplementation(
+    fetchAccountHistoryPage.mockImplementation(
       () => new Promise((resolve) => (resolvePage = resolve))
     );
     await h.render(<HistoryList />);

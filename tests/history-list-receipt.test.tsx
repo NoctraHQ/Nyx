@@ -4,13 +4,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HistoryList } from "../components/HistoryList";
-import type { HistoryEntry } from "../lib/stellar/payments";
+import type { HistoryOperationEntry } from "../lib/stellar/history";
 
 const SELF = "GSELFSELFSELFSELFSELFSELFSELFSELFSELFSELFSELFSELFSELFSE";
 const OTHER = "GOTHEROTHEROTHEROTHEROTHEROTHEROTHEROTHEROTHEROTHEROTHER";
 
-const mockEntry: HistoryEntry = {
+const mockEntry: HistoryOperationEntry = {
   id: "1",
+  operationType: "payment",
   hash: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
   direction: "sent",
   assetCode: "native",
@@ -34,9 +35,16 @@ vi.mock("../components/WalletProvider", () => ({
   }),
 }));
 
-vi.mock("../lib/stellar/payments", () => ({
-  fetchHistoryPage: vi.fn(async () => ({ entries: [mockEntry], nextCursor: null })),
-}));
+vi.mock("../lib/stellar/history", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/stellar/history")>();
+  return {
+    ...actual,
+    fetchAccountHistoryPage: vi.fn(async () => ({
+      entries: [mockEntry],
+      nextCursor: null,
+    })),
+  };
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

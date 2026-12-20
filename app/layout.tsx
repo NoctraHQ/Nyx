@@ -31,13 +31,23 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <script dangerouslySetInnerHTML={{ __html: DISPLAY_PREFERENCES_SCRIPT }} />
       </head>
       <body className="flex min-h-screen flex-col font-sans">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-blush-600 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+        >
+          Skip to main content
+        </a>
         <WalletProvider>
           {/* Outside the gate: the network must be visible even while locked
               and on /create, where a key gets imported. */}
           <NetworkBanner />
           <WalletGate>
             <Header />
-            <main className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-16 pt-8">
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-16 pt-8 focus:outline-none"
+            >
               {children}
             </main>
           </WalletGate>

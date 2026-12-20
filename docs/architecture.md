@@ -44,6 +44,24 @@ in [docs/adr/README.md](adr/README.md); new ones start from the
 └────────────────────────────────────────────────────┘
 ```
 
+## Repository & contribution boundary map
+
+Routes in `app/` are thin shells over feature components in `components/` and
+pure logic in `lib/`. Before opening a PR, check whether a path is a **Safe
+contribution zone** or **Maintainer-only** (consistent with
+[ADR 0001](adr/0001-self-custody-keys.md), [docs/security.md](security.md),
+and [docs/wave.md](wave.md)):
+
+| Area                                  | Key paths                                                                                                                                                                  | Responsibility                                                                       | Contribution policy                                                                           |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| **App routes**                        | `app/page.tsx`, `/create`, `/unlock`, `/send`, `/receive`, `/trustlines`, `/streams`, `/market`, `/swap`, `/contracts`, `/anchors`, `/status`                              | Thin Next.js page shells & layout (`app/layout.tsx`, `app/globals.css`)              | Safe for UI/a11y/read-only work (keep `/create`, `/unlock`, and signing confirmations intact) |
+| **Feature & UI components**           | `components/BalanceList.tsx`, `HistoryList.tsx`, `HistoryDetail.tsx`, `Header.tsx`, `NetworkBanner.tsx`, `components/ui/*`                                                 | Presentation, accessibility, blush design tokens                                     | Safe contribution zone (no direct Horizon/crypto calls)                                       |
+| **Read-only Stellar & history logic** | `lib/stellar/history.ts`, `account.ts`, `reserves.ts`, `lifecycle.ts`, `orderbook.ts`, `paths.ts`, `streampay.ts`, `asset-search.ts`, `asset-metadata.ts`, `lib/history/*` | Pure TypeScript Horizon/RPC reads, decoding, formatting, pagination                  | Safe contribution zone (unit tests required)                                                  |
+| **Tests & docs**                      | `tests/**`, `docs/**`, `README.md`, `CONTRIBUTING.md`                                                                                                                      | Vitest unit/component suites, ADRs, checklists, onboarding                           | Safe contribution zone (tests for maintainer-only modules are also welcome)                   |
+| **Keystore, session & signing**       | `lib/wallet/keystore.ts`, `session.ts`, `storage.ts`, `wallet.ts`                                                                                                          | Key generation, AES-256-GCM/PBKDF2 encryption, in-memory key, auto-lock, XDR signing | **Maintainer-only** (ADR 0001)                                                                |
+| **Transaction builders**              | `lib/stellar/payments.ts` (tx building/submit), `lib/stellar/trustlines.ts`                                                                                                | Unsigned XDR construction and Horizon submission                                     | **Maintainer-only** (unit tests welcome)                                                      |
+| **Dependencies, build, deploy & CSP** | `package.json`, `package-lock.json`, `next.config.mjs`, `netlify.toml`, `.github/workflows/**`                                                                             | Pinned dependency graph, Content-Security-Policy headers, CI/CD                      | **Maintainer-only** (propose dependency additions in an issue first)                          |
+
 ## Data flow (send, as the representative case)
 
 1. `WalletProvider` mirrors `lib/wallet/` state: whether a keystore blob
