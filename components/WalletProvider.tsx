@@ -32,7 +32,17 @@ import {
   subscribeSession,
 } from "../lib/wallet/session";
 import { logoutWallet, walletStored } from "../lib/wallet/wallet";
+import {
+  clearSecurityLog,
+  recordSecurityEvent,
+  type SecurityEventDetail,
+} from "../lib/wallet/security-log";
 import { friendlyErrorMessage } from "../lib/errors";
+import {
+  clearAccountLabel as clearStoredAccountLabel,
+  loadAccountLabel,
+  saveAccountLabel,
+} from "../lib/account-label";
 
 /**
  * Where the self-custody wallet is in its lifecycle, independent of the
@@ -51,6 +61,10 @@ interface WalletContextValue {
   account: AccountRecord | null;
   balances: Balance[];
   reserve: ReserveInfo | null;
+  /** Optional device-local nickname, always alongside the public address. */
+  accountLabel: string | null;
+  setAccountLabel: (label: string) => void;
+  clearAccountLabel: () => void;
   /** The account has no on-chain record yet (needs funding). */
   notFunded: boolean;
   status: AccountStatus;
@@ -72,6 +86,7 @@ const WalletContext = createContext<WalletContextValue | null>(null);
 export function WalletProvider({ children }: { children: ReactNode }) {
   const [walletStatus, setWalletStatus] = useState<WalletStatus>("checking");
   const [publicKey, setPublicKey] = useState<string | null>(null);
+  const [accountLabel, setAccountLabelState] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountRecord | null>(null);
   const [balances, setBalances] = useState<Balance[]>([]);
   const [reserve, setReserve] = useState<ReserveInfo | null>(null);
@@ -80,6 +95,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [fetchedAt, setFetchedAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const keyRef = useRef<string | null>(null);
+  // Security-log recording (issue #25): the previous lifecycle status, so
+  // only genuine transitions are recorded (the first sync after mount
+  // records nothing — its prior state is unknown), and the reason for a
+  // lock the user asked for, consumed by the transition it causes.
+  // Recording never throws and its result is never branched on, so it
+  // cannot change lock/unlock behaviour.
+  const prevWalletStatusRef = useRef<WalletStatus | null>(null);
+  const pendingLockDetailRef = useRef<SecurityEventDetail | null>(null);
   // eslint-disable-next-line react-hooks/refs -- mirror of publicKey for use inside callbacks
   keyRef.current = publicKey;
 
@@ -152,16 +175,47 @@ export function WalletProvider({ children }: { children: ReactNode }) {
    */
   const syncFromSession = useCallback(() => {
     const next = readWalletStatus();
+    // Record the transition in the local security log. A failed unlock
+    // produces no transition and is not observable here; it is recorded
+    // via `recordUnlockFailed` from the unlock screen. Nothing here reads the
+    // log back, so recording cannot create a lockout or oracle.
+    const prev = prevWalletStatusRef.current;
+    if (prev !== null && prev !== next) {
+      if (prev === "locked" && next === "unlocked") {
+        recordSecurityEvent({ type: "unlock_succeeded" });
+      } else if (prev === "none" && next === "unlocked") {
+        recordSecurityEvent({ type: "wallet_created_or_imported" });
+      } else if (prev === "unlocked" && next === "locked") {
+        recordSecurityEvent({
+          type: "wallet_locked",
+          detail: pendingLockDetailRef.current ?? "automatic_or_tab_close",
+        });
+      } else if (next === "none") {
+        // Log out (or the stored wallet disappearing): the log belongs
+        // to the departing wallet's owner, so it goes with the wallet
+        // rather than leaking usage patterns to the next person who
+        // sets one up on this browser profile.
+        clearSecurityLog();
+      }
+    } else if (prev === null && next === "none") {
+      // First sync with no wallet stored: any log present is orphaned
+      // from a wallet that is already gone, so clear it too.
+      clearSecurityLog();
+    }
+    pendingLockDetailRef.current = null;
+    prevWalletStatusRef.current = next;
     setWalletStatus(next);
     if (next === "unlocked") {
       const key = sessionPublicKey();
       if (key) {
         setPublicKey(key);
+        setAccountLabelState(loadAccountLabel(key));
         keyRef.current = key;
         void refresh(key);
       }
     } else {
       setPublicKey(null);
+      setAccountLabelState(null);
       keyRef.current = null;
       clearAccountState();
     }
@@ -182,15 +236,34 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const lock = useCallback(() => {
+    // Only label the lock "manual" when it will actually transition;
+    // otherwise a stale label could misattribute a later auto-lock.
+    if (isUnlocked()) pendingLockDetailRef.current = "manual";
     lockSession();
   }, []);
 
   const logout = useCallback(() => {
     logoutWallet();
+    // Also cleared by the transition to "none" in syncFromSession;
+    // repeated here so logout clears even if no transition fired.
+    clearSecurityLog();
     setWalletStatus("none");
     setPublicKey(null);
+    setAccountLabelState(null);
+    clearStoredAccountLabel();
     clearAccountState();
   }, [clearAccountState]);
+
+  const setAccountLabel = useCallback((label: string) => {
+    const key = keyRef.current;
+    if (!key) return;
+    setAccountLabelState(saveAccountLabel(key, label));
+  }, []);
+
+  const clearAccountLabel = useCallback(() => {
+    clearStoredAccountLabel();
+    setAccountLabelState(null);
+  }, []);
 
   const signAndSubmit = useCallback(async (tx: Transaction): Promise<string> => {
     // Throws WalletLockedError if the session auto-locked mid-form; the gate
@@ -202,6 +275,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       publicKey,
+      accountLabel,
+      setAccountLabel,
+      clearAccountLabel,
       walletStatus,
       account,
       balances,
@@ -218,6 +294,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     }),
     [
       publicKey,
+      accountLabel,
+      setAccountLabel,
+      clearAccountLabel,
       walletStatus,
       account,
       balances,

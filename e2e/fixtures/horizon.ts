@@ -547,6 +547,21 @@ export async function mockHorizon(
       return;
     }
 
+    // GET /claimable_balances?claimant={id}&limit=50 — read-only claimable
+    // balances viewer on the dashboard (#119, lib/stellar/claimable.ts).
+    // No fixture scenario has claimable balances, so the page is empty.
+    if (
+      method === "GET" &&
+      segments.length === 1 &&
+      segments[0] === "claimable_balances"
+    ) {
+      await fulfillJson(route, 200, {
+        _links: { self: { href: url.href } },
+        _embedded: { records: [] },
+      });
+      return;
+    }
+
     // GET /fee_stats — send review fee estimate.
     if (method === "GET" && segments.length === 1 && segments[0] === "fee_stats") {
       await fulfillJson(route, 200, {
