@@ -26,7 +26,9 @@ you choose, and signs locally.
       already-funded message shows, different from the rate-limited and
       unreachable messages. Locking mid-wait stops the polling.
 - [ ] Check DevTools → Application → localStorage: only `nyx.keystore.v1`
-      exists, and its JSON contains no `S…` secret key.
+      and `nyx.security-log.v1` (the non-sensitive activity record, see
+      §22) exist, and neither JSON contains an `S…` secret key, the
+      password, an address, or an amount.
 
 ## 2. Lock and unlock
 
@@ -309,3 +311,197 @@ go; asset search must only ever call the configured Horizon `/assets`.
 - [ ] Playwright harness: see docs/e2e-playwright.md — `@playwright/test`
       1.66.0 exact-pinned (maintainer-approved, Chromium only, no CI
       change in this PR); suite passes 3× locally with failure artefacts.
+
+## 18. Orderbook viewer (issue #48, read-only)
+
+Automated: `tests/orderbook.test.ts` (normal/empty/one-sided/large/
+repeating-decimal fixtures, exact spread, reciprocal swap). Live Horizon
+comparison recorded 2026-12-18 during development (public testnet,
+read-only API, not a UI pass): XLM/USDC
+(`GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`) best bid
+0.1080000, best ask 0.1188000 — the parser reproduces these rationals
+exactly from the recorded fixture shape.
+
+- [ ] Market tab → pick a held/trusted pair → bids/asks match Horizon
+      `/order_book` for the same pair; full issuers shown; pair in URL
+      survives reload/share.
+- [ ] Swap pair direction → prices invert; empty/one-sided pair shows the
+      explicit state, not zeroes; stale label appears after 30s hidden.
+- [ ] Polling pauses while tab hidden or wallet locked.
+
+## 19. Swap quote explorer (issue #49, read-only)
+
+Automated: `tests/paths.test.ts` (multi-hop, no-path, trustline,
+untrusted-only, pool-share exclusion, boundary, slippage bounds). Live
+Horizon comparison recorded 2026-12-18 (read-only API): strict-send
+10 XLM → USDC (issuer above) returned destination 22.2679888 with an
+empty path — note this routes through pool liquidity and need not match
+the orderbook mid-price; the UI displays Horizon's amounts verbatim.
+
+- [ ] Swap quotes tab → quote a liquid pair; hop-by-hop path, rate, and
+      expiry countdown show; expiry requotes; editing inputs discards the
+      old quote visibly; no execution button exists.
+- [ ] Destination without trustline, no-path pair, and unaffordable
+      strict-receive each show their distinct state.
+
+## 20. Balance breakdown (issue #52)
+
+Automated: `tests/reserves.test.ts` (subentry mixes, liabilities,
+exactly-at-minimum, sponsorship, base-reserve change, clamping).
+
+- [ ] Dashboard → available vs total per asset; expand "Why isn't it all
+      available?" → components reconcile to the total; estimated label
+      appears only when the ledger read fails (block Horizon to check).
+- [ ] Send form shows available-to-send context; amount above available
+      is blocked naming the available amount.
+
+## 21. Component test suite (issue #86)
+
+`tests/components/` runs on existing tooling only — vitest + jsdom +
+ReactDOM `act`, already in devDependencies. **No new devDependency was
+added**; Testing Library would need recorded maintainer approval first
+(the issue's approval gate). Queries are by role/label/text via
+`tests/components/helpers.tsx`, never by CSS class or snapshot, so
+blush-token changes cannot break selectors. Wallet/Horizon are mocked at
+the component boundary; no real seeds; offline and deterministic (no
+sleeps — microtask flushes and explicit promise resolution).
+
+Coverage: SendForm validation/submit-disabled/announced errors/
+exactly-once confirm + available context; BalanceList
+native/issued/zero/loading/empty/error + breakdown; HistoryList
+loading/empty/error/rows/pagination/async-after-unmount; WalletGate
+checking/locked/none/unlocked/public-path, auto-lock transition with no
+protected flash.
+
+Verified during development: deliberately breaking a validation rule
+(memo limit 28 → 2800 bytes) made the SendForm memo test fail; reverted.
+
+Adding a component test: create `tests/components/<name>.test.tsx` with
+`// @vitest-environment jsdom` on line 1, mock `WalletProvider` (and any
+Horizon module) with `vi.mock` + a mutable state object, render via
+`createHarness()`, and assert on roles/labels/text.
+
+## 22. Security activity log, shared device (issue #25)
+
+Automated: `tests/security-log.test.ts` (allowlist/hostile fields,
+unknown types, rotation count+byte bounds, corruption, quota/private
+mode swallowed, clear, subscriptions) and
+`tests/components/security-activity.test.tsx` (locked gate, empty /
+corrupted / list states, clear flow). The manual pass below is the
+shared-device story those suites cannot tell: one browser profile,
+two people in sequence.
+
+- [ ] Person A creates/unlocks a wallet, locks it, unlocks again, and
+      downloads the account summary from **Status**. The **Security
+      activity** card lists those events in plain language, newest
+      first, with device-clock times, and no address, amount, password,
+      or secret anywhere in the list or in `nyx.security-log.v1`
+      (DevTools → Application → localStorage).
+- [ ] Person A locks the wallet and hands the device over. Person B,
+      without the password, cannot see the activity: the status page
+      routes to /unlock, and nothing on the locked screens shows
+      entries, counts, or when the wallet was last used. (Known limit,
+      stated in docs/security.md: B could still read the raw
+      localStorage value in DevTools — it contains only event types
+      and times.)
+- [ ] Person A unlocks, clicks **Clear security activity**, and reads
+      the confirmation: it says clearing removes this browser's copy
+      only, cannot remove screenshots/copies/backups, and new activity
+      is recorded again. Cancel keeps the entries; **Confirm clear**
+      empties the list and removes `nyx.security-log.v1`.
+- [ ] Person A uses the wallet again (lock/unlock) → new entries
+      appear; the cleared history does not come back.
+- [ ] Person A logs out (backup acknowledgement ticked) → both
+      `nyx.keystore.v1` and `nyx.security-log.v1` are gone. Person B
+      creates their own wallet on the same profile and opens Status:
+      the activity list shows only B's own setup event, none of A's
+      usage pattern.
+- [ ] Corruption check: with the wallet unlocked, edit
+      `nyx.security-log.v1` in DevTools to `{damaged`, reload Status →
+      the card says some activity could not be read (not a silent empty
+      list), and clearing removes the damaged value.
+- [ ] Clock honesty: the card states times come from this device's
+      clock and the record is a reminder, not proof — changing the
+      device clock and unlocking produces an entry at the new (wrong)
+      time rather than anything server-verified.
+- [ ] Failed-unlock counting: a wrong-password attempt appears in
+      the list after unlocking, and unlock behaviour is identical
+      either way — no lockout or delay after repeated failures.
+
+## 23. Issuer metadata via stellar.toml (issue #45)
+
+Automated: `tests/asset-metadata.test.ts` (exact code+issuer matching,
+same-code/different-issuer and duplicate-entry rejection, malformed and
+oversized TOML, http/cross-host/opaque redirects, http and cross-domain
+images, script/bidi/huge fields, TTL cache, stale-on-error, domain
+change invalidation — all with mocked fetch and clock). The manual pass
+below is the live testnet check those fixtures cannot do.
+
+- [ ] On testnet, hold/trust an asset whose issuer sets a home domain
+      publishing a `stellar.toml` with a matching `[[CURRENCIES]]` entry
+      (name/desc/image) and `[DOCUMENTATION]` org fields. Dashboard and
+      Trustlines rows first render bare (code+issuer), then gain the
+      name, description, organisation, and 32×32 logo, labelled
+      "Issuer-declared via \<domain\> — unverified". Balances and
+      trustline actions are usable before the metadata arrives.
+- [ ] An asset whose issuer has no home domain, an unreachable domain, or
+      a domain without `/.well-known/stellar.toml` (check the Network
+      tab) stays bare with no error, spinner, or layout breakage.
+- [ ] Same code, different issuer (e.g. a self-issued copycat of the
+      asset above with no home domain): the copycat row shows **no**
+      borrowed name/logo, and both rows keep their full issuers visible.
+- [ ] Network tab: the only metadata requests are
+      `GET https://<home-domain>/.well-known/stellar.toml` (no cookies,
+      no `Referer`) and the logo from the same registrable domain;
+      reloading within the hour re-reads the issuer account but does not
+      refetch the TOML.
+- [ ] Stale label: after metadata has loaded, block the home domain in
+      DevTools (Network → request blocking), wait out or force cache
+      expiry (reload after 1 hour, or temporarily lower
+      `ASSET_METADATA_TTL_MS` in a dev build), and reload — the row shows
+      the cached metadata labelled "cached copy, refresh failed
+      (stale)", not fresh-looking metadata and not an error.
+
+## 24. Account lifecycle states (issue #35)
+
+- [ ] Create a fresh wallet, unlock unfunded — dashboard shows
+      "Account not funded yet", minimum starting balance (estimated
+      label where applicable), address, Friendbot button; Receive shows
+      the same warning above the QR and links to the dashboard faucet.
+- [ ] Fund via Friendbot — balance appears after refresh/polling; if
+      Horizon lags, Refresh recovers without re-funding.
+- [ ] Send XLM down to exactly the minimum balance — dashboard shows
+      "exactly at the minimum balance", 0 available, no error.
+- [ ] Try adding a trustline with less than one base reserve
+      available — Trustlines explains the reserve shortfall and
+      blocks/warns; top up and retry succeeds.
+- [ ] Hold a non-zero issued balance — its trustline explains why it
+      cannot be removed yet; clear to zero, removal succeeds and the
+      reserve drops.
+- [ ] Send to a never-funded G-address — the error explains the
+      destination must first be created with the starting minimum, with
+      no raw Horizon code standing alone.
+- [ ] Merge/close the account from another client while the dashboard
+      is open, then Refresh — dashboard/history show "Account no
+      longer found" with lag/wrong-network ambiguity, prior history
+      labelled stale, and funding again is warned as creating a fresh
+      account.
+
+## 25. Display preferences (issue #147)
+
+- [ ] Dashboard and Status show the Display card. Pick Large text and
+      Compact density, reload: both choices stick on dashboard, send,
+      receive, trustlines, unlock, and history, with no flash of the
+      default size on reload.
+- [ ] Large text + Comfortable at 320px wide: no horizontal scroll,
+      addresses wrap with copy still reachable, primary actions reachable.
+      Repeat with browser zoom at 200% and a long asset code.
+- [ ] Compact density: buttons, inputs, and radio rows stay at least
+      44px tall; Tab through dashboard and send at the largest setting
+      and confirm the focus ring is always visible.
+- [ ] Corrupt `nyx.display-preferences.v1` in localStorage (bad JSON,
+      then a wrong version): reload falls back to default text and
+      comfortable density. Clearing site data resets the same way and
+      never changes lock/session state.
+- [ ] Lock the wallet with Large text set: unlock screen uses the large
+      text and shows no wallet content beyond the stored account hint.

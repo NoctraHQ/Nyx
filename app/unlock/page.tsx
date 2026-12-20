@@ -16,6 +16,14 @@ import {
 import { KeystoreCorruptedError } from "../../lib/wallet/storage";
 import { WalletPasswordError } from "../../lib/wallet/keystore";
 import { friendlyErrorMessage } from "../../lib/errors";
+import { recordUnlockFailed } from "../../lib/wallet/security-log";
+
+/**
+ * The recovery guide lives in the repository docs; the app does not serve
+ * docs itself, so help copy links to it on GitHub (external-link pattern
+ * matches the explorer links elsewhere in the app).
+ */
+const RECOVERY_GUIDE_URL = "https://github.com/NoctraHQ/Nyx/blob/main/docs/recovery.md";
 
 /**
  * Unlock screen: decrypts the stored wallet blob with the user's password
@@ -65,6 +73,10 @@ export default function UnlockPage() {
       router.replace("/");
     } catch (e) {
       console.error(friendlyErrorMessage(e));
+      // Display-only failure count for the local security log (#25).
+      // The result is never read back here, so this cannot create a
+      // lockout, delay, or oracle; the generic error below is unchanged.
+      if (e instanceof WalletPasswordError) recordUnlockFailed();
       // WalletPasswordError already carries a generic, non-revealing message.
       setError(
         e instanceof WalletPasswordError
@@ -83,12 +95,22 @@ export default function UnlockPage() {
       <Card className="mx-auto max-w-md">
         <CardTitle>Wallet data unreadable</CardTitle>
         <p className="text-sm text-ink">
-          The stored wallet data is damaged and cannot be decrypted. If you have your
-          secret key backed up, you can create or import a fresh wallet — this replaces
-          the damaged data.
+          The stored wallet data is damaged and cannot be decrypted, and your password
+          cannot repair it. If you have your secret key backed up (starts with S, 56
+          characters), import it to restore the same account — this replaces the damaged
+          data. Without that backup, this wallet cannot be recovered: Nyx has no account,
+          email reset, or support override.
         </p>
-        <div className="mt-4">
+        <div className="mt-4 flex flex-wrap items-center gap-4">
           <Button onClick={() => router.replace("/create")}>Set up a wallet</Button>
+          <a
+            href={RECOVERY_GUIDE_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="text-sm font-medium text-blush-500 hover:text-blush-600"
+          >
+            Read the recovery guide →
+          </a>
         </div>
       </Card>
     );
@@ -122,9 +144,35 @@ export default function UnlockPage() {
         </div>
         <p className="text-xs text-dim">
           The key stays in memory only while unlocked and locks itself after {minutes}{" "}
-          minutes of inactivity or when this tab closes. Password recovery does not exist
-          — your secret key backup is the only way back in.
+          minutes of inactivity or when this tab closes.
         </p>
+        <div className="border-t border-blush-200 pt-4">
+          <p className="text-sm font-medium text-ink">Forgot your password?</p>
+          <p className="mt-1 text-sm text-dim">
+            There is no reset email or recovery link: Nyx has no account and never
+            received your password. Your password only unlocks the encrypted copy stored
+            in this browser. Your secret key backup (starts with S, 56 characters) is the
+            account itself — import it to restore access and choose a new password.
+            Without that backup, a locked wallet cannot be recovered.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              className="text-sm font-medium text-blush-500 hover:text-blush-600"
+              onClick={() => router.replace("/create")}
+            >
+              Restore with secret key backup →
+            </button>
+            <a
+              href={RECOVERY_GUIDE_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="text-sm font-medium text-blush-500 hover:text-blush-600"
+            >
+              Read the recovery guide →
+            </a>
+          </div>
+        </div>
       </div>
     </Card>
   );

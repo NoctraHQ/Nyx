@@ -51,7 +51,8 @@ test("sent and received rows render with memo, counterparty, failed badge", asyn
       .nth(1)
       .getByText(`from ${COUNTERPARTY.slice(0, 6)}…${COUNTERPARTY.slice(-4)}`)
   ).toBeVisible();
-  await expect(activity.getByText("failed", { exact: true })).toBeVisible();
+  // Failed badge is now an expandable details button (#229).
+  await expect(activity.getByRole("button", { name: "failed · details" })).toBeVisible();
   await expect(activity.locator("li")).toHaveCount(20);
 
   expect(horizon.unexpectedHorizon).toEqual([]);
