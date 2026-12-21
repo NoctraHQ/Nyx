@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 
@@ -22,8 +22,17 @@ export function ReceiveCard() {
   const { publicKey, accountLabel, notFunded, balances, reserve, refresh, status } =
     useWallet();
   const [copied, setCopied] = useState(false);
+  const [canShare, setCanShare] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const qrContainer = useRef<HTMLDivElement>(null);
   // Merged-while-viewing detection for this view (see lifecycle.ts).
   const [wasFunded, setWasFunded] = useState(false);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initialize browser-only share capability after hydration
+    setCanShare(typeof navigator.share === "function");
+  }, []);
 
   useEffect(() => {
     if (!notFunded && (reserve !== null || balances.length > 0)) {
@@ -50,12 +59,109 @@ export function ReceiveCard() {
     lifecycle.state === "unfunded" || lifecycle.state === "merged-closed";
 
   const copy = async () => {
+    setCopyError(null);
     try {
       await navigator.clipboard.writeText(publicKey);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (e) {
       console.error(friendlyErrorMessage(e));
+      setCopyError(
+        "Could not copy the address. Check clipboard permissions and copy it manually."
+      );
+    }
+  };
+
+  const share = async () => {
+    if (typeof navigator.share !== "function") {
+      await copy();
+      return;
+    }
+
+    try {
+      await navigator.share({
+        title: `Receive on ${stellarConfig.name}`,
+        text: `Send Stellar assets to this ${stellarConfig.name} address: ${publicKey}`,
+      });
+    } catch {
+      await copy();
+    }
+  };
+
+  const downloadQr = async () => {
+    setDownloadError(null);
+    try {
+      const qr = qrContainer.current?.querySelector("svg");
+      if (!qr) throw new Error("The QR code is not available to download.");
+      if (
+        typeof HTMLCanvasElement.prototype.toBlob !== "function" ||
+        typeof URL.createObjectURL !== "function"
+      ) {
+        throw new Error("PNG downloads are not supported by this browser.");
+      }
+
+      const qrCopy = qr.cloneNode(true) as SVGSVGElement;
+      qrCopy.setAttribute("x", "60");
+      qrCopy.setAttribute("y", "60");
+      qrCopy.setAttribute("width", "600");
+      qrCopy.setAttribute("height", "600");
+      const qrMarkup = new XMLSerializer().serializeToString(qrCopy);
+      const escapeXml = (text: string) =>
+        text.replace(/[<>&"']/g, (character) => {
+          const entities: Record<string, string> = {
+            "<": "&lt;",
+            ">": "&gt;",
+            "&": "&amp;",
+            '"': "&quot;",
+            "'": "&apos;",
+          };
+          return entities[character];
+        });
+      const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="760" viewBox="0 0 720 760"><rect width="720" height="760" fill="${SURFACE_WHITE}"/><text x="360" y="40" text-anchor="middle" font-family="sans-serif" font-size="24" font-weight="700" fill="${BRAND_ROSE}">Receive on ${escapeXml(stellarConfig.name)}</text>${qrMarkup}<text x="360" y="710" text-anchor="middle" font-family="monospace" font-size="16" fill="${BRAND_ROSE}">${escapeXml(publicKey)}</text></svg>`;
+      const svgUrl = URL.createObjectURL(
+        new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" })
+      );
+
+      let png: Blob;
+      try {
+        const image = new Image();
+        await new Promise<void>((resolve, reject) => {
+          image.onload = () => resolve();
+          image.onerror = () => reject(new Error("Could not render the QR image."));
+          image.src = svgUrl;
+        });
+
+        const canvas = document.createElement("canvas");
+        canvas.width = 720;
+        canvas.height = 760;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("PNG downloads are not supported by this browser.");
+        context.drawImage(image, 0, 0);
+        png = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob(
+            (blob) =>
+              blob
+                ? resolve(blob)
+                : reject(new Error("The browser could not create the PNG image.")),
+            "image/png"
+          );
+        });
+      } finally {
+        URL.revokeObjectURL(svgUrl);
+      }
+
+      const pngUrl = URL.createObjectURL(png);
+      const link = document.createElement("a");
+      link.href = pngUrl;
+      link.download = `nyx-${stellarConfig.name}-${publicKey.slice(-6).toLowerCase()}.png`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(pngUrl), 1000);
+    } catch (error) {
+      setDownloadError(
+        error instanceof Error ? error.message : friendlyErrorMessage(error)
+      );
     }
   };
 
@@ -98,7 +204,10 @@ export function ReceiveCard() {
           </div>
         </div>
       )}
-      <div className="mx-auto w-fit rounded-xl border border-blush-200 bg-white p-4">
+      <div
+        ref={qrContainer}
+        className="mx-auto w-fit rounded-xl border border-blush-200 bg-white p-4"
+      >
         <QRCodeSVG
           value={publicKey}
           size={180}
@@ -111,9 +220,15 @@ export function ReceiveCard() {
         <p className="mb-1 text-sm font-semibold text-ink">{accountLabel}</p>
       )}
       <p className="mt-4 break-all font-mono text-xs text-ink">{publicKey}</p>
-      <div className="mt-4 flex justify-center gap-3">
+      <div className="mt-4 flex flex-wrap justify-center gap-3">
         <Button variant="secondary" onClick={() => void copy()}>
           {copied ? "Copied!" : "Copy address"}
+        </Button>
+        <Button variant="secondary" onClick={() => void share()}>
+          {copied ? "Copied!" : canShare ? "Share address" : "Copy to share"}
+        </Button>
+        <Button variant="secondary" onClick={() => void downloadQr()}>
+          Download QR as PNG
         </Button>
         <ExternalLink
           href={explorerAccountUrl(publicKey)}
@@ -122,6 +237,16 @@ export function ReceiveCard() {
           View account →
         </ExternalLink>
       </div>
+      {downloadError && (
+        <p className="mt-3 text-sm text-danger" role="alert">
+          {downloadError}
+        </p>
+      )}
+      {copyError && (
+        <p className="mt-3 text-sm text-danger" role="alert">
+          {copyError}
+        </p>
+      )}
       <p className="mt-5 rounded-xl bg-blush-100 px-4 py-3 text-xs text-ink">
         Only send <strong>Stellar assets</strong> to this address. Coins from other
         networks (Bitcoin, Ethereum, …) cannot be recovered — the Stellar network is the

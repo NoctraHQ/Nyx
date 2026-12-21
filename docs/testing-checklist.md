@@ -107,6 +107,12 @@ and [failed payment](qa-cookbook.md#recipe-5-failed-payment).
 - [ ] Receive page: public key matches the header and the one shown at
       creation; copy button gives "Copied!"; QR scans into a Stellar app as
       the same key.
+- [ ] **Share address** opens the browser share sheet with only the network
+      name and public address; cancel it and verify Nyx copies the address
+      instead. Without Web Share, the button is labelled **Copy to share**.
+- [ ] Download the QR PNG, scan it back into a Stellar app, and verify it
+      resolves to the exact public key. Confirm the image names testnet or
+      mainnet and contains no balance or secret.
 - [ ] Send to that address from account 2 → arrives, activity shows the
       received row in green.
 
