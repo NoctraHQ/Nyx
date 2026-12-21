@@ -444,7 +444,13 @@ export function TrustlineManager() {
 
       {account && <TrustlineLimitsDashboard account={account} fetchedAt={fetchedAt} />}
 
-      {issued.length > 0 && <PriceHistory assets={issued.filter((b) => b.assetIssuer).map((b) => ({ assetCode: b.assetCode, assetIssuer: b.assetIssuer! }))} />}
+      {issued.length > 0 && (
+        <PriceHistory
+          assets={issued
+            .filter((b) => b.assetIssuer)
+            .map((b) => ({ assetCode: b.assetCode, assetIssuer: b.assetIssuer! }))}
+        />
+      )}
 
       <AssetSearch
         onSelect={(selectedCode, selectedIssuer) => {
