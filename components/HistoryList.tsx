@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardTitle } from "./ui/Card";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
+import { Input } from "./ui/Input";
 import { ExternalLink } from "./ui/ExternalLink";
 import { HistoryDetail, formatOperationTypeLabel } from "./HistoryDetail";
 import { useWallet } from "./WalletProvider";
@@ -22,6 +23,20 @@ import {
   formatRelativeHistoryTime,
   groupHistoryEntries,
 } from "../lib/history/grouping";
+import {
+  DEFAULT_HISTORY_FILTER,
+  filterHistoryEntries,
+  getAvailableHistoryAssets,
+  hasActiveHistoryFilters,
+  type HistoryFilter,
+  type HistoryFilterDirection,
+  type HistoryFilterType,
+} from "../lib/history/filter";
+import {
+  buildHistoryExportFilename,
+  formatHistoryCsv,
+  formatHistoryJson,
+} from "../lib/history/export";
 import { deriveAccountLifecycle, describeLifecycleError } from "../lib/stellar/lifecycle";
 import {
   formatAssetLabel,
@@ -29,6 +44,18 @@ import {
   summariseHistory,
   type HistorySummary,
 } from "../lib/history/summary";
+
+function downloadTextFile(content: string, filename: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
 
 function formatRowHeadline(entry: HistoryOperationEntry): string {
   const asset = entry.assetCode === "native" ? "XLM" : entry.assetCode;
@@ -125,6 +152,7 @@ export function HistoryList({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [fallback, setFallback] = useState<{ id: string; text: string } | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [filter, setFilter] = useState<HistoryFilter>(DEFAULT_HISTORY_FILTER);
 
   const activeAccountRef = useRef<string | null>(publicKey);
   const initialRequestId = useRef(0);
@@ -270,6 +298,7 @@ export function HistoryList({
       setInitialError(null);
       setLoadMoreError(null);
       setFailedCursor(null);
+      setFilter(DEFAULT_HISTORY_FILTER);
     }
   }, [publicKey, loadInitial, notFunded]);
 
@@ -318,8 +347,50 @@ export function HistoryList({
     [entries, publicKey]
   );
 
+  const availableAssets = useMemo(() => getAvailableHistoryAssets(entries), [entries]);
+
+  const filtersActive = hasActiveHistoryFilters(filter);
+
+  const filteredEntries = useMemo(
+    () => filterHistoryEntries(entries, filter),
+    [entries, filter]
+  );
+
+  const groups = useMemo(() => groupHistoryEntries(filteredEntries), [filteredEntries]);
+
+  const updateFilter = useCallback((patch: Partial<HistoryFilter>) => {
+    setFilter((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const clearFilters = useCallback(() => {
+    setFilter(DEFAULT_HISTORY_FILTER);
+    setAnnouncement("Cleared all activity filters.");
+  }, []);
+
+  const handleExport = useCallback(
+    (format: "csv" | "json") => {
+      if (filteredEntries.length === 0) return;
+      const scope = filtersActive ? "filtered" : "all-loaded";
+      const filename = buildHistoryExportFilename(format, stellarConfig.name);
+      if (format === "csv") {
+        const csv = formatHistoryCsv(filteredEntries);
+        downloadTextFile(csv, filename, "text/csv;charset=utf-8");
+      } else {
+        const json = formatHistoryJson(filteredEntries, {
+          network: stellarConfig.name,
+          scope,
+          loadedCount: entries.length,
+        });
+        downloadTextFile(json, filename, "application/json;charset=utf-8");
+      }
+      setAnnouncement(
+        `Exported ${plural(filteredEntries.length, "entry", "entries")} as ${format.toUpperCase()}.`
+      );
+    },
+    [filteredEntries, filtersActive, entries.length]
+  );
+
   if (!publicKey) return null;
-  const groups = groupHistoryEntries(entries);
 
   const lifecycle = deriveAccountLifecycle({
     notFunded,
@@ -411,8 +482,186 @@ export function HistoryList({
       {entries.length > 0 && (
         <HistorySummaryView summary={summary} hasMore={nextCursor !== null} />
       )}
-      {entries.length === 0 && !loadingInitial && !initialError && !notFunded ? (        <p className="text-sm text-dim">No transactions yet on this account.</p>
-      ) : entries.length === 0 ? null : (
+
+      {entries.length > 0 && (
+        <section
+          aria-label="Search, filter, and export activity"
+          className="mb-4 rounded-2xl border border-blush-200 bg-blush-50/50 p-3"
+        >
+          <div className="flex flex-col gap-3">
+            <Input
+              id="history-search"
+              label="Search activity"
+              type="search"
+              value={filter.query}
+              onChange={(e) => updateFilter({ query: e.target.value })}
+              placeholder="Counterparty, asset, memo, or hash…"
+            />
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="history-filter-direction"
+                  className="text-xs font-medium text-ink"
+                >
+                  Direction
+                </label>
+                <select
+                  id="history-filter-direction"
+                  value={filter.direction}
+                  onChange={(e) =>
+                    updateFilter({
+                      direction: e.target.value as HistoryFilterDirection,
+                    })
+                  }
+                  className="min-h-[var(--nyx-control-min-height)] rounded-xl border border-blush-200 bg-white px-2.5 py-1.5 text-sm text-ink outline-none focus:ring-2 focus:ring-blush-400"
+                >
+                  <option value="all">All directions</option>
+                  <option value="received">Received (In)</option>
+                  <option value="sent">Sent (Out)</option>
+                  <option value="self">Self</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="history-filter-type"
+                  className="text-xs font-medium text-ink"
+                >
+                  Type
+                </label>
+                <select
+                  id="history-filter-type"
+                  value={filter.type}
+                  onChange={(e) =>
+                    updateFilter({
+                      type: e.target.value as HistoryFilterType,
+                    })
+                  }
+                  className="min-h-[var(--nyx-control-min-height)] rounded-xl border border-blush-200 bg-white px-2.5 py-1.5 text-sm text-ink outline-none focus:ring-2 focus:ring-blush-400"
+                >
+                  <option value="all">All types</option>
+                  <option value="payment">Payment</option>
+                  <option value="trustline">Trustline</option>
+                  <option value="account">Account</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="history-filter-asset"
+                  className="text-xs font-medium text-ink"
+                >
+                  Asset
+                </label>
+                <select
+                  id="history-filter-asset"
+                  value={filter.asset}
+                  onChange={(e) => updateFilter({ asset: e.target.value })}
+                  className="min-h-[var(--nyx-control-min-height)] rounded-xl border border-blush-200 bg-white px-2.5 py-1.5 text-sm text-ink outline-none focus:ring-2 focus:ring-blush-400"
+                >
+                  <option value="all">All assets</option>
+                  {availableAssets.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="history-filter-date-from"
+                  className="text-xs font-medium text-ink"
+                >
+                  From date
+                </label>
+                <input
+                  id="history-filter-date-from"
+                  type="date"
+                  value={filter.dateFrom}
+                  onChange={(e) => updateFilter({ dateFrom: e.target.value })}
+                  className="min-h-[var(--nyx-control-min-height)] rounded-xl border border-blush-200 bg-white px-2.5 py-1.5 text-sm text-ink outline-none focus:ring-2 focus:ring-blush-400"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label
+                  htmlFor="history-filter-date-to"
+                  className="text-xs font-medium text-ink"
+                >
+                  To date
+                </label>
+                <input
+                  id="history-filter-date-to"
+                  type="date"
+                  value={filter.dateTo}
+                  onChange={(e) => updateFilter({ dateTo: e.target.value })}
+                  className="min-h-[var(--nyx-control-min-height)] rounded-xl border border-blush-200 bg-white px-2.5 py-1.5 text-sm text-ink outline-none focus:ring-2 focus:ring-blush-400"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-blush-200/70 pt-2">
+              <p className="text-xs text-dim" role="status" aria-live="polite">
+                {filtersActive
+                  ? `Showing ${filteredEntries.length} of ${plural(entries.length, "loaded entry", "loaded entries")}`
+                  : `Searching ${plural(entries.length, "loaded entry", "loaded entries")}`}
+                {nextCursor !== null
+                  ? " — load more to search older activity."
+                  : " (all loaded history)."}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {filtersActive && (
+                  <Button variant="ghost" type="button" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                )}
+                <Button
+                  variant="secondary"
+                  type="button"
+                  disabled={filteredEntries.length === 0}
+                  onClick={() => handleExport("csv")}
+                >
+                  Export CSV
+                </Button>
+                <Button
+                  variant="secondary"
+                  type="button"
+                  disabled={filteredEntries.length === 0}
+                  onClick={() => handleExport("json")}
+                >
+                  Export JSON
+                </Button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {entries.length === 0 && !loadingInitial && !initialError && !notFunded ? (
+        <p className="text-sm text-dim">No transactions yet on this account.</p>
+      ) : entries.length === 0 ? null : filteredEntries.length === 0 ? (
+        <div
+          role="status"
+          className="rounded-xl border border-blush-200 bg-blush-50/50 p-4 text-center"
+        >
+          <p className="text-sm font-medium text-ink">
+            No loaded entries match your current search or filters.
+          </p>
+          <p className="mt-1 text-xs text-dim">
+            {nextCursor !== null
+              ? "Try adjusting your filters or load more to search older activity."
+              : "Try adjusting or clearing your filters to see all loaded entries."}
+          </p>
+          <div className="mt-3">
+            <Button variant="secondary" type="button" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          </div>
+        </div>
+      ) : (
         <div className="flex flex-col gap-5">
           {groups.map((group) => (
             <section key={group.key} aria-labelledby={`history-group-${group.key}`}>
