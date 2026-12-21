@@ -505,3 +505,13 @@ below is the live testnet check those fixtures cannot do.
       never changes lock/session state.
 - [ ] Lock the wallet with Large text set: unlock screen uses the large
       text and shows no wallet content beyond the stored account hint.
+
+## 26. Saved memo templates (issue #108)
+
+- [ ] Save a named memo and verify it appears in the local-only template picker.
+- [ ] Apply a template and verify the memo remains editable and is revalidated at review.
+- [ ] Confirm 28 UTF-8 bytes are accepted and 29 bytes are rejected, including multibyte characters and emoji.
+- [ ] Confirm empty memos, duplicate names and system-like names are rejected.
+- [ ] Confirm corrupted storage and old over-limit templates are ignored safely.
+- [ ] Confirm storage quota failures show a user-visible error.
+- [ ] Delete a saved template and verify it is removed from local storage.
