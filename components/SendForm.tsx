@@ -28,6 +28,13 @@ import {
   type FederationResolution,
 } from "../lib/stellar/federation";
 import { friendlyErrorMessage } from "../lib/errors";
+import {
+  applyMemoTemplate,
+  deleteMemoTemplate,
+  getMemoTemplates,
+  saveMemoTemplate,
+  type MemoTemplate,
+} from "../lib/memo-templates";
 import { describeLifecycleError } from "../lib/stellar/lifecycle";
 import { AddressBook } from "./AddressBook";
 import { browserContactStore, type Contact } from "../lib/contacts";
@@ -96,6 +103,10 @@ export function SendForm() {
   const [assetKey, setAssetKey] = useState("native");
   const [amount, setAmount] = useState("");
   const [memo, setMemo] = useState("");
+  const [memoTemplates, setMemoTemplates] = useState<MemoTemplate[]>([]);
+  const [selectedTemplate, setSelectedTemplate] = useState("");
+  const [templateName, setTemplateName] = useState("");
+  const [templateError, setTemplateError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [stage, setStage] = useState<"form" | "review" | "sending" | "done">("form");
   const [feeXlm, setFeeXlm] = useState<string | null>(null);
@@ -109,9 +120,15 @@ export function SendForm() {
   const reloadContacts = () => {
     setContacts(browserContactStore()?.list() ?? []);
   };
-  // Contacts live in localStorage, so first load happens after mount.
+  const reloadMemoTemplates = () => {
+    setMemoTemplates(getMemoTemplates());
+  };
+  // Contacts and memo templates live in localStorage, so first load
+  // happens after mount to keep server and first client render alike.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(reloadContacts, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(reloadMemoTemplates, []);
 
   // Picking a contact fills the full address. The nickname is a label
   // only; review still shows the whole destination for checking.
@@ -653,6 +670,82 @@ export function SendForm() {
           error={fieldErrors.amount}
           hint={`Available to send: ${spendable} of ${selected?.balance.total ?? "0"} total${selected?.balance.assetCode === "native" && reserve ? ` (${reserve.totalReserved} XLM minimum balance${reserve.estimated ? ", estimated" : ""} plus offer commitments are not sendable)` : selected?.balance.sellingLiabilities && selected.balance.sellingLiabilities !== "0" ? ` (${selected.balance.sellingLiabilities} committed to open offers)` : ""}`}
         />
+        {!federationMemo && (
+          <div className="space-y-2">
+            <label htmlFor="memo-template" className="text-sm font-medium text-ink">
+              Saved memo templates · local only
+            </label>
+            <div className="flex gap-2">
+              <select
+                id="memo-template"
+                className="min-w-0 flex-1 rounded-xl border border-blush-200 bg-white px-3 py-2 text-sm"
+                value={selectedTemplate}
+                onChange={(e) => {
+                  const name = e.target.value;
+                  setSelectedTemplate(name);
+                  const template = memoTemplates.find((t) => t.name === name);
+                  if (!template) return;
+                  try {
+                    setMemo(applyMemoTemplate(template));
+                    setTemplateError(null);
+                  } catch (err) {
+                    setTemplateError(friendlyErrorMessage(err));
+                  }
+                }}
+              >
+                <option value="">Choose a template</option>
+                {memoTemplates.map((t) => (
+                  <option key={t.name} value={t.name}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              <Button
+                variant="ghost"
+                disabled={!selectedTemplate}
+                onClick={() => {
+                  try {
+                    setMemoTemplates(deleteMemoTemplate(selectedTemplate));
+                    setSelectedTemplate("");
+                    setTemplateError(null);
+                  } catch (err) {
+                    setTemplateError(friendlyErrorMessage(err));
+                  }
+                }}
+              >
+                Delete
+              </Button>
+            </div>
+            <div className="flex gap-2">
+              <input
+                aria-label="Template name"
+                value={templateName}
+                onChange={(e) => setTemplateName(e.target.value)}
+                placeholder="Template name"
+                className="min-w-0 flex-1 rounded-xl border border-blush-200 px-3 py-2 text-sm"
+              />
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  try {
+                    setMemoTemplates(saveMemoTemplate(templateName, memo));
+                    setTemplateName("");
+                    setTemplateError(null);
+                  } catch (err) {
+                    setTemplateError(friendlyErrorMessage(err));
+                  }
+                }}
+              >
+                Save
+              </Button>
+            </div>
+            {templateError && (
+              <p role="alert" className="text-xs text-danger">
+                {templateError}
+              </p>
+            )}
+          </div>
+        )}
         <Input
           label={federationMemo ? "Memo (required by federation)" : "Memo (optional)"}
           placeholder="Up to 28 bytes"
