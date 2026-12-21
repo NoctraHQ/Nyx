@@ -6,27 +6,21 @@ labels: enhancement
 assignees: ""
 ---
 
-## Problem / motivation
+> **Security issue?** Do not report vulnerabilities publicly. Follow the
+> private reporting instructions in [SECURITY.md](https://github.com/NoctraHQ/Nyx/blob/main/SECURITY.md).
+
+## Problem
 
 What are you trying to do that Nyx doesn't support well (or at all)?
 
-## Proposed solution
+## Scope
 
-How should it work from the user's side? Screenshots or rough mockups
-welcome.
+What should this change include?
 
-## Alternatives considered
+## Out of scope
 
-Other ways to solve the same problem, and why they're worse.
+What should it explicitly not include?
 
-## Which layer?
+## Complexity guess
 
-- UI/design (components, tokens)
-- Stellar logic (lib/stellar)
-- Planned phase (bills / anchors — see docs/roadmap.md)
-- Tooling/CI/docs
-
-## Contribution
-
-Are you willing to implement this? (No pressure either way — well-scoped
-ones may also be added to docs/backlog.md for other contributors.)
+Trivial / medium / high, with a sentence explaining why.

@@ -6,6 +6,10 @@ labels: bug
 assignees: ""
 ---
 
+> **Security issue?** Do not report vulnerabilities publicly. Follow the
+> private reporting instructions in [SECURITY.md](https://github.com/NoctraHQ/Nyx/blob/main/SECURITY.md).
+> **Never paste a secret key or password.**
+
 ## Describe the bug
 
 What happened, in plain language.
@@ -14,25 +18,27 @@ What happened, in plain language.
 
 1. Go to '...'
 2. Click '...'
-3. See error '...'
+3. Observe '...'
 
-## Expected behavior
+## Expected and actual behavior
 
-What you expected instead.
+Expected:
 
-## Environment
+Actual:
 
-- Nyx version / commit:
-- Browser:
-- Network (`NEXT_PUBLIC_STELLAR_NETWORK`): testnet / mainnet
+## Network and build
+
+- Network: testnet / mainnet
+- Build commit (from the Nyx status page):
+- Browser and version:
 - OS:
 
-## Console / network output
+## Redacted diagnostics
 
-Paste the raw error from the browser console (redacts look fine — Nyx holds
-no secrets). If a transaction failed on-chain, include the tx hash so we can
-check it in the explorer.
+Paste the relevant console/network error with addresses and other personal
+data redacted. Never include a secret key or password. For a failed
+transaction, include its public transaction hash.
 
 ## Anything else
 
-Related issues, screenshots, weird edge cases.
+Related issues or a screenshot, if useful.

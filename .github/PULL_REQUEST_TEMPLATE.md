@@ -1,28 +1,30 @@
-## What changed
+> **Never paste a secret key or password** in this PR, screenshots, or logs.
+> Report vulnerabilities privately using the instructions in
+> [SECURITY.md](https://github.com/NoctraHQ/Nyx/blob/main/SECURITY.md).
 
-One paragraph: the user-visible or developer-visible outcome, not the file
-tour.
+## Linked issue
 
-## Why
+Closes #
 
-Link the issue this closes (`Closes #123`) or explain the motivation.
+## What and why
 
-## How to verify
+Describe the user-visible change and the problem it solves.
 
-- [ ] `npm run lint` / `typecheck` / `test` / `build` pass locally
-- [ ] Commits are signed off (`git commit -s`)
-- [ ] Manual testnet steps (if behavior changed): 1)… 2)… 3)…
+## Test evidence
+
+- [ ] Tests/checks run and results (include exact commands):
+- [ ] Manual test steps and results, if applicable:
 
 ## Screenshots
 
-For UI changes, before/after. A GIF beats three paragraphs.
+- [ ] UI change: attach before/after screenshots (or mark not applicable).
+
+## Declarations
+
+- Dependencies changed: no / yes (list changes and link maintainer approval).
+- Maintainer-only files touched: no / yes (explain and link maintainer approval).
+- [ ] Commits include DCO sign-off (`git commit -s`).
 
 ## Notes for review
 
-Anything unusual: tradeoffs made, decisions you'd argue the other way on,
-places you'd like a second opinion.
-
----
-
-Small, focused PRs review faster. One issue per PR is the default; if you
-bundled, say why below.
+Mention tradeoffs or anything needing special reviewer attention.
