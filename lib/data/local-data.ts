@@ -41,6 +41,16 @@ export const KNOWN_ENTRIES: readonly KnownEntry[] = [
     key: "nyx:anchors:sep24:pending:v1",
     purpose: "In-progress SEP-24 anchor deposit/withdraw session IDs.",
   },
+  {
+    key: "nyx.notifications.prefs.v1",
+    purpose:
+      "Opt-in incoming-payment notification toggles (enabled/detailed booleans only).",
+  },
+  {
+    key: "nyx.notifications.seen.v1",
+    purpose:
+      "Last-seen operation IDs and paging tokens for notification deduplication (no amounts or balances).",
+  },
 ];
 
 /** Subset of keys this panel is allowed to clear. */

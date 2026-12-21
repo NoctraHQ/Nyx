@@ -6,6 +6,7 @@ import { BalanceList } from "../components/BalanceList";
 import { ClaimableBalances } from "../components/ClaimableBalances";
 import { DisplayPreferences } from "../components/DisplayPreferences";
 import { HistoryList } from "../components/HistoryList";
+import { IncomingNotifications } from "../components/IncomingNotifications";
 import { Button } from "../components/ui/Button";
 import { useWallet } from "../components/WalletProvider";
 
@@ -71,6 +72,7 @@ export default function DashboardPage() {
       </div>
       <ClaimableBalances />
       <HistoryList previouslyFunded={wasFunded} refreshSignal={refreshSignal} />
+      <IncomingNotifications />
       <DisplayPreferences />
     </div>
   );

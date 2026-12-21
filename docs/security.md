@@ -11,11 +11,13 @@ version is [SECURITY.md](../SECURITY.md). For plain-language user answers, see t
 
 Nyx writes three keys to `localStorage`. No other module may add a key without updating this table and `lib/data/local-data.ts`.
 
-| Key                            | Module                  | Clearable via data panel     | Contents                                                                                                                              |
-| ------------------------------ | ----------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `nyx.keystore.v1`              | `lib/wallet/storage.ts` | **No** — wallet removal only | AES-256-GCM encrypted wallet blob (version, KDF params, salt, IV, ciphertext, public key). Never contains the plaintext secret key.   |
-| `nyx.contracts.recent.v1`      | `lib/soroban/recent.ts` | Yes                          | JSON array of up to 8 recent contract simulation entries: `contractId`, `functionName`, `lastUsedAt`. Never contains argument values. |
-| `nyx:anchors:sep24:pending:v1` | `lib/anchors/sep24.ts`  | Yes                          | JSON object of in-progress SEP-24 anchor deposit/withdraw session IDs. Never contains SEP-10 tokens or funds.                         |
+| Key                            | Module                          | Clearable via data panel     | Contents                                                                                                                              |
+| ------------------------------ | ------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `nyx.keystore.v1`              | `lib/wallet/storage.ts`         | **No** — wallet removal only | AES-256-GCM encrypted wallet blob (version, KDF params, salt, IV, ciphertext, public key). Never contains the plaintext secret key.   |
+| `nyx.contracts.recent.v1`      | `lib/soroban/recent.ts`         | Yes                          | JSON array of up to 8 recent contract simulation entries: `contractId`, `functionName`, `lastUsedAt`. Never contains argument values. |
+| `nyx:anchors:sep24:pending:v1` | `lib/anchors/sep24.ts`          | Yes                          | JSON object of in-progress SEP-24 anchor deposit/withdraw session IDs. Never contains SEP-10 tokens or funds.                         |
+| `nyx.notifications.prefs.v1`   | `lib/notifications/incoming.ts` | Yes                          | Opt-in boolean flags (`enabled`, `detailed`) for local incoming-payment notifications. Default off.                                   |
+| `nyx.notifications.seen.v1`    | `lib/notifications/incoming.ts` | Yes                          | Per-account last-seen Horizon paging token and bounded list of operation IDs for deduplication. Never contains amounts or balances.   |
 
 **Rules**:
 
@@ -418,3 +420,34 @@ account, asset, search, and transaction data needed to serve those requests,
 as well as ordinary connection metadata such as the client's IP address.
 Submitted transactions are signed before they reach Horizon; the plaintext
 secret key and wallet password are not sent to Horizon.
+
+## Local incoming-payment notifications (issue #73)
+
+Opt-in incoming-payment alerts (`lib/notifications/incoming.ts`,
+`components/IncomingNotifications.tsx`) operate entirely inside the browser
+tab while the wallet is unlocked:
+
+- **Default off & explicit consent:** Notifications are disabled by default
+  and require both an explicit toggle in Nyx and browser `Notification` API
+  permission. Disabling or revoking permission stops polling immediately.
+- **What is polled:** The poller reuses the existing Horizon operations read
+  path (`fetchAccountHistoryPage` with `withTimeout` and `withReadRetry`) for
+  the unlocked public address only, at a minimum interval of 30 seconds with
+  exponential backoff up to 5 minutes on Horizon errors.
+- **Tab visibility & lock policy:** Polling pauses while the browser tab is
+  hidden (`document.visibilityState === "hidden"`) and resumes when visible.
+  Locking the wallet (manually or via the 5-minute inactivity auto-lock)
+  stops polling immediately and suppresses any in-flight poll response that
+  completes during the lock transition.
+- **What is stored locally:** Only boolean preferences
+  (`nyx.notifications.prefs.v1`) and per-account last-seen operation IDs /
+  paging tokens (`nyx.notifications.seen.v1`) are written to `localStorage`.
+  No amounts, assets, balances, counterparties, memos, or secrets are ever
+  stored.
+- **Lock-screen privacy:** Default notifications display only `"Payment
+received in Nyx"` with no amount, asset, counterparty, memo, or balance.
+  Showing the amount and asset requires a separate explicit opt-in, and still
+  never includes counterparty, memo, or balance.
+- **No third parties:** Nyx uses no Web Push server, relay, or analytics
+  service. No address, balance, or payment event leaves the device beyond
+  standard Horizon reads.
