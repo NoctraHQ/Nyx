@@ -132,9 +132,17 @@ document findings in an ADR under `docs/`.
 **Acceptance criteria:** written ADR with tradeoffs, behind a feature flag,
 zero regressions for classic assets.
 
-## 14. Accessibility audit of the dashboard 🔴
+## 14. Accessibility audit of the dashboard 🔴 _(Dashboard scope completed in #75)_
 
-**Description:** Run axe/manual audit: tab order, focus rings on all
+**Status:** Dashboard scope (`app/page.tsx`, `app/layout.tsx`, `app/globals.css`,
+`Header`, `BalanceList`, `HistoryList`, `HistoryDetail`, `NetworkBanner`,
+`WalletGate`, `Button`, `Badge`) audited and remediated to WCAG 2.2 AA in #75
+(see `docs/testing-checklist.md` §26 for contrast measurements, fixes, and
+known issues). Full-app audit beyond the dashboard (send, receive, trustlines,
+swap, contracts, anchors) remains a separate follow-up item, and adding an
+automated checker (`axe-core` / `vitest-axe`) requires maintainer approval.
+
+**Original description:** Run axe/manual audit: tab order, focus rings on all
 controls, color-contrast of dim text on blush-50, live regions for loading
 states. Fix what's found and add `jest-axe`-style checks to component
 tests.

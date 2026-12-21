@@ -10,7 +10,7 @@ import { createWalletViaUi } from "./helpers/wallet";
 
 /**
  * History rendering + pagination (components/HistoryList.tsx,
- * lib/stellar/payments.ts fetchHistoryPage) against mocked Horizon
+ * lib/stellar/history.ts fetchAccountHistoryPage) against mocked Horizon
  * payment records and transaction memo lookups.
  */
 
@@ -38,17 +38,17 @@ test("sent and received rows render with memo, counterparty, failed badge", asyn
       `to ${COUNTERPARTY.slice(0, 6)}…${COUNTERPARTY.slice(-4)} · e2e memo`
     )
   ).toBeVisible();
-  await expect(activity.getByRole("link", { name: "view in explorer" }).first()).toHaveAttribute(
-    "href",
-    `https://stellar.expert/explorer/testnet/tx/${SENT_TX_HASH}`
-  );
+  await expect(
+    activity.locator(
+      `a[href="https://stellar.expert/explorer/testnet/tx/${SENT_TX_HASH}"]`
+    )
+  ).toBeVisible();
 
   // Received-but-failed row: plus amount, counterparty, badge, no link.
   await expect(activity.getByText("+2.5000000 XLM")).toBeVisible();
   await expect(
     activity
-      .locator("li")
-      .nth(1)
+      .locator("li", { hasText: "+2.5000000 XLM" })
       .getByText(`from ${COUNTERPARTY.slice(0, 6)}…${COUNTERPARTY.slice(-4)}`)
   ).toBeVisible();
   // Failed badge is now an expandable details button (#229).

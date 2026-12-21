@@ -4,7 +4,11 @@ import { useEffect, useRef, useState } from "react";
 
 import { Card, CardTitle } from "./ui/Card";
 import { Badge } from "./ui/Badge";
+import { ExternalLink } from "./ui/ExternalLink";
+import { AssetDetail } from "./AssetDetail";
 import { useWallet } from "./WalletProvider";
+import { compareAmounts, subtractAmounts } from "../lib/stellar/validation";
+import { friendbotAccountUrl, stellarConfig } from "../lib/stellar/config";
 import { compareAmounts, stroopsToAmount } from "../lib/stellar/validation";
 import { stellarConfig } from "../lib/stellar/config";
 import { MIN_REFRESH_INTERVAL_MS } from "../lib/stellar/client";
@@ -253,6 +257,13 @@ export function BalanceList({
         <p className="mt-1 text-sm text-dim" role={merged ? "alert" : "status"}>
           {lifecycle.description}
         </p>
+        {friendbotAccountUrl(publicKey) && (
+          <ExternalLink
+            className="mt-3 inline-block text-sm font-medium text-blush-500 hover:text-blush-600"
+            href={friendbotAccountUrl(publicKey)!}
+          >
+            Fund this account with Friendbot →
+          </ExternalLink>
         <p className="mt-2 text-sm text-dim">{lifecycle.action}</p>
         {lifecycle.minimumStartingBalance && (
           <p className="mt-2 text-xs text-dim">
@@ -271,7 +282,7 @@ export function BalanceList({
             type="button"
             disabled={busy || status === "loading"}
             onClick={() => void refresh()}
-            className="text-sm font-medium text-blush-500 hover:text-blush-600 disabled:opacity-50"
+            className="inline-flex min-h-[var(--nyx-control-min-height)] items-center text-sm font-medium text-blush-700 underline underline-offset-2 hover:text-blush-600 disabled:opacity-50"
           >
             Refresh
           </button>
@@ -280,7 +291,7 @@ export function BalanceList({
               type="button"
               disabled={busy}
               onClick={() => void fund()}
-              className="text-sm font-medium text-blush-500 hover:text-blush-600 disabled:opacity-50"
+              className="inline-flex min-h-[var(--nyx-control-min-height)] items-center text-sm font-medium text-blush-700 underline underline-offset-2 hover:text-blush-600 disabled:opacity-50"
             >
               {funding === "requesting"
                 ? "Asking Friendbot…"
@@ -318,7 +329,9 @@ export function BalanceList({
       <div className="flex items-center justify-between">
         <CardTitle>Balance</CardTitle>
         {status === "loading" && balances.length > 0 && (
-          <span className="text-xs text-dim">Refreshing…</span>
+          <span role="status" aria-live="polite" className="text-xs text-dim">
+            Refreshing…
+          </span>
         )}
       </div>
       {status === "error" && error && (
@@ -373,6 +386,14 @@ export function BalanceList({
                     </p>
                     <p className="text-xs text-dim">of {b.total} total</p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAsset(b)}
+                    className="text-xs font-medium text-blush-600 hover:text-blush-700"
+                    aria-label={`View ${isXlm ? "XLM" : b.assetCode} asset details`}
+                  >
+                    Details
+                  </button>
                 </div>
                 {!isXlm && (
                   <AssetMetadataDetails
@@ -386,7 +407,7 @@ export function BalanceList({
                 )}
                 {assetBreakdown && (
                   <details className="mt-1">
-                    <summary className="cursor-pointer text-xs font-medium text-blush-500">
+                    <summary className="cursor-pointer py-1 text-xs font-medium text-blush-700 underline underline-offset-2">
                       Why isn&apos;t it all available?
                     </summary>
                     <dl className="mt-2 space-y-1 text-xs text-dim">
@@ -472,6 +493,17 @@ export function BalanceList({
           {reserve.estimated ? ", estimated" : ""}). Reserved XLM can&apos;t be sent but
           is returned when you remove trustlines or offers.
         </p>
+      )}
+      {selectedAsset && (
+        <AssetDetail
+          assetCode={
+            selectedAsset.assetCode === "native" ? "XLM" : selectedAsset.assetCode
+          }
+          assetIssuer={selectedAsset.assetIssuer}
+          balance={selectedAsset.total}
+          limit={selectedAsset.limit}
+          onClose={() => setSelectedAsset(null)}
+        />
       )}
     </Card>
   );

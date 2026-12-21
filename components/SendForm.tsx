@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Card, CardTitle } from "./ui/Card";
 import { Button } from "./ui/Button";
+import { ExternalLink } from "./ui/ExternalLink";
 import { Input } from "./ui/Input";
 import { useWallet } from "./WalletProvider";
 import {
@@ -12,6 +13,7 @@ import {
   fetchBaseFee,
   SequenceConflictError,
 } from "../lib/stellar/payments";
+import { getFeeTiers } from "../lib/stellar/fees";
 import {
   isValidAddress,
   isValidAmount,
@@ -94,11 +96,21 @@ export function SendForm() {
   // Monotonic token so a slow lookup can never overwrite a newer input.
   const federationRequest = useRef(0);
   const [assetKey, setAssetKey] = useState("native");
-  const [amount, setAmount] = useState("");
+  const [manualAmount, setManualAmount] = useState("");
+  const [selectedPercentage, setSelectedPercentage] = useState<number | null>(null);
   const [memo, setMemo] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [stage, setStage] = useState<"form" | "review" | "sending" | "done">("form");
   const [feeXlm, setFeeXlm] = useState<string | null>(null);
+  const [feeStroops, setFeeStroops] = useState<string | null>(null);
+  const [feeFreshness, setFeeFreshness] = useState<{
+    fresh: boolean;
+    stale: boolean;
+    freshness: string;
+  } | null>(null);
+  // Monotonic token so a slow fee_stats response can never overwrite a newer
+  // estimate (refresh race protection).
+  const feeRequest = useRef(0);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastRefresh, setLastRefresh] = useState(0);
@@ -306,9 +318,23 @@ export function SendForm() {
     // entering review and block if the answer moved since confirmation.
     if (!(await recheckFederation())) return;
     setStage("review");
+    const request = ++feeRequest.current;
     try {
-      setFeeXlm(estimateFeeXlm(1, await fetchBaseFee()));
+      const { tiers, fresh, stale, freshness, error } = await getFeeTiers();
+      // Drop stale responses so an old estimate can't overwrite a newer one.
+      if (feeRequest.current !== request) return;
+      if (error) {
+        setFeeXlm(null);
+        setError("Could not estimate the network fee. You can still continue.");
+      } else {
+        // Show the selected tier (standard) with freshness info.
+        const standard = tiers.find((t) => t.label === "standard");
+        setFeeXlm(standard ? standard.xlm : null);
+        setFeeStroops(standard ? standard.stroops.toString() : null);
+        setFeeFreshness({ fresh, stale, freshness });
+      }
     } catch (e) {
+      if (feeRequest.current !== request) return;
       console.error(friendlyErrorMessage(e));
       setFeeXlm(null);
       setError("Could not estimate the network fee. You can still continue.");
@@ -403,7 +429,8 @@ export function SendForm() {
     setSelectedContact(null);
     federationRequest.current += 1;
     setLookup(null);
-    setAmount("");
+    setManualAmount("");
+    setSelectedPercentage(null);
     setMemo("");
     setAssetKey("native");
     setFieldErrors({});
@@ -419,14 +446,12 @@ export function SendForm() {
         <p className="text-sm text-success">The network accepted your transaction.</p>
         <p className="mt-3 break-all font-mono text-xs text-dim">{txHash}</p>
         <div className="mt-4 flex justify-center gap-3">
-          <a
+          <ExternalLink
             href={explorerTxUrl(txHash)}
-            target="_blank"
-            rel="noreferrer"
             className="text-sm font-medium text-blush-500 hover:text-blush-600"
           >
             View in explorer →
-          </a>
+          </ExternalLink>
         </div>
         <div className="mt-4">
           <Button variant="secondary" onClick={reset}>
@@ -489,7 +514,20 @@ export function SendForm() {
           )}
           <div className="flex justify-between">
             <dt className="text-dim">Estimated network fee</dt>
-            <dd className="text-ink">{feeXlm ? `${feeXlm} XLM` : "unknown"}</dd>
+            <dd className="text-ink">
+              {feeXlm
+                ? `${feeXlm} XLM (${feeFreshness?.stale ? "stale" : "live"})`
+                : "unknown"}
+              {feeXlm && feeStroops && (
+                <span className="block text-xs text-dim">{feeStroops} stroops</span>
+              )}
+              {feeFreshness && (
+                <span className="block text-xs text-dim">
+                  {feeFreshness.freshness}
+                  {feeFreshness.stale ? " (stale data, showing fallback)" : ""}
+                </span>
+              )}
+            </dd>
           </div>
         </dl>
         {error && <p className="mt-3 text-sm text-danger">{error}</p>}
@@ -649,10 +687,53 @@ export function SendForm() {
           placeholder="0.0000000"
           inputMode="decimal"
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          onChange={(e) => {
+            setSelectedPercentage(null);
+            setManualAmount(e.target.value);
+          }}
           error={fieldErrors.amount}
           hint={`Available to send: ${spendable} of ${selected?.balance.total ?? "0"} total${selected?.balance.assetCode === "native" && reserve ? ` (${reserve.totalReserved} XLM minimum balance${reserve.estimated ? ", estimated" : ""} plus offer commitments are not sendable)` : selected?.balance.sellingLiabilities && selected.balance.sellingLiabilities !== "0" ? ` (${selected.balance.sellingLiabilities} committed to open offers)` : ""}`}
         />
+        <div>
+          <div
+            role="group"
+            aria-label="Percentage amount shortcuts"
+            className="flex flex-wrap gap-2"
+          >
+            {percentageShortcuts.map((shortcut) => (
+              <Button
+                key={shortcut.basisPoints}
+                type="button"
+                variant={
+                  selectedPercentage === shortcut.basisPoints ? "primary" : "secondary"
+                }
+                disabled={shortcut.calculatedAmount === null}
+                aria-pressed={selectedPercentage === shortcut.basisPoints}
+                aria-label={
+                  shortcut.calculatedAmount === null
+                    ? `${shortcut.label} rounds down to zero stroops`
+                    : `${shortcut.label} of ${spendable} is ${shortcut.calculatedAmount}`
+                }
+                onClick={() => setSelectedPercentage(shortcut.basisPoints)}
+              >
+                {shortcut.label}
+              </Button>
+            ))}
+          </div>
+          {isNativeAsset && !reserve ? (
+            <p className="mt-1 text-xs text-dim">
+              XLM reserve data is needed to calculate its spendable balance.
+            </p>
+          ) : (
+            percentageShortcuts.some(
+              (shortcut) => shortcut.calculatedAmount === null
+            ) && (
+              <p className="mt-1 text-xs text-dim">
+                A disabled percentage would round down to less than one stroop.
+              </p>
+            )
+          )}
+        </div>
         <Input
           label={federationMemo ? "Memo (required by federation)" : "Memo (optional)"}
           placeholder="Up to 28 bytes"

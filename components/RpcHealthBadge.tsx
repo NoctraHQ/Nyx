@@ -65,7 +65,7 @@ export function RpcHealthBadge() {
     <div className="relative">
       <button type="button" aria-expanded={expanded}
         onClick={() => setExpanded((value) => !value)}
-        className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${TONES[result.status]}`}>
+        className={`inline-flex min-h-[var(--nyx-control-min-height)] items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${TONES[result.status]}`}>
         {LABELS[result.status]}
       </button>
       {expanded && (

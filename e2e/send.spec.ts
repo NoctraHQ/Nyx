@@ -129,7 +129,7 @@ test("Horizon op_no_trust_line is explained, not shown raw", async ({
 
   await expect(
     page.getByText(
-      "The recipient does not have a trustline for this asset. Ask them to add a trustline for it first, then send again."
+      "The recipient does not have a trustline for this asset, so the network cannot deliver it. Ask them to add a trustline for this exact asset code and issuer first, then send again."
     )
   ).toBeVisible();
   // Still on review so the user can correct and retry; exactly one submit.

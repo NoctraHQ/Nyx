@@ -18,6 +18,8 @@ export default function DashboardPage() {
   // the dashboard remembers the account was funded during this unlocked
   // view and shares that with both cards. Reset on lock.
   const [wasFunded, setWasFunded] = useState(false);
+  const [refreshSignal, setRefreshSignal] = useState(0);
+  const [refreshStatus, setRefreshStatus] = useState("");
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- recording observed funded state (external Horizon/session) for merged detection
@@ -28,13 +30,28 @@ export default function DashboardPage() {
     );
   }, [walletStatus, notFunded, reserve, balances.length]);
 
+  const handleRefreshAll = async () => {
+    setRefreshStatus("Refreshing balances and activity…");
+    setRefreshSignal((n) => n + 1);
+    await refresh();
+    setRefreshStatus("Dashboard refreshed.");
+  };
+
   return (
     <div className="flex flex-col gap-[var(--nyx-list-gap)]">
+      <h1 className="sr-only">Wallet dashboard</h1>
+      <p role="status" aria-live="polite" className="sr-only">
+        {refreshStatus}
+      </p>
       {status === "error" && error && (
-        <div className="rounded-xl border border-danger/30 bg-danger/5 p-4">
+        <div role="alert" className="rounded-xl border border-danger/30 bg-danger/5 p-4">
           <p className="text-sm text-danger">{error}</p>
           <div className="mt-2">
-            <Button variant="secondary" onClick={() => void refresh()}>
+            <Button
+              variant="secondary"
+              type="button"
+              onClick={() => void handleRefreshAll()}
+            >
               Retry
             </Button>
           </div>
@@ -42,12 +59,18 @@ export default function DashboardPage() {
       )}
       <BalanceList previouslyFunded={wasFunded} />
       <div className="flex justify-end">
-        <Button variant="ghost" onClick={() => void refresh()}>
-          Refresh
+        <Button
+          variant="ghost"
+          type="button"
+          aria-label="Refresh balances and activity"
+          aria-busy={status === "loading"}
+          onClick={() => void handleRefreshAll()}
+        >
+          {status === "loading" ? "Refreshing…" : "Refresh"}
         </Button>
       </div>
       <ClaimableBalances />
-      <HistoryList previouslyFunded={wasFunded} />
+      <HistoryList previouslyFunded={wasFunded} refreshSignal={refreshSignal} />
       <DisplayPreferences />
     </div>
   );

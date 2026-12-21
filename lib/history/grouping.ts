@@ -1,9 +1,9 @@
 import type { HistoryEntry } from "../stellar/payments";
 
-export interface HistoryGroup {
+export interface HistoryGroup<T extends { createdAt: string } = HistoryEntry> {
   key: string;
   label: string;
-  entries: HistoryEntry[];
+  entries: T[];
 }
 
 function dateKey(value: Date, timeZone: string): string {
@@ -42,12 +42,12 @@ export function formatHistoryGroupLabel(
 }
 
 /** Group without sorting: Horizon's newest-first order and page append order remain intact. */
-export function groupHistoryEntries(
-  entries: HistoryEntry[],
+export function groupHistoryEntries<T extends { createdAt: string }>(
+  entries: T[],
   now = new Date(),
   timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-): HistoryGroup[] {
-  const groups = new Map<string, HistoryGroup>();
+): HistoryGroup<T>[] {
+  const groups = new Map<string, HistoryGroup<T>>();
   for (const entry of entries) {
     const parsed = new Date(entry.createdAt);
     if (Number.isNaN(parsed.getTime())) continue;
@@ -63,10 +63,7 @@ export function groupHistoryEntries(
 }
 
 /** Relative labels are clamped at zero so device clock skew never says "in the future". */
-export function formatRelativeHistoryTime(
-  createdAt: string,
-  now = new Date()
-): string {
+export function formatRelativeHistoryTime(createdAt: string, now = new Date()): string {
   const timestamp = new Date(createdAt).getTime();
   if (!Number.isFinite(timestamp)) return "Time unavailable";
   const seconds = Math.floor(Math.max(0, now.getTime() - timestamp) / 1000);

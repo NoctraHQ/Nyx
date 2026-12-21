@@ -23,8 +23,8 @@ const config: Config = {
         // Text
         ink: "#2B1F21", // headings and body
         dim: "#7A6568", // secondary text
-        // Semantic states, chosen to stay readable next to the brand red.
-        success: "#3E8E63",
+        // Semantic states, chosen to meet WCAG 2.2 AA contrast (>= 4.5:1) on white and blush-50.
+        success: "#2E744F",
         danger: "#B3261E",
       },
       fontFamily: {
