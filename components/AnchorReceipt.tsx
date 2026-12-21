@@ -5,6 +5,7 @@ import { useState } from "react";
 import { anchorReceiptText, type AnchorReceipt } from "../lib/anchors/receipt";
 import { Button } from "./ui/Button";
 import { Card, CardTitle } from "./ui/Card";
+import { ExternalLink } from "./ui/ExternalLink";
 
 /**
  * Printable/copyable redacted anchor receipt (issue #127). Rendered from
@@ -75,14 +76,12 @@ export function AnchorReceiptCard({ receipt }: { receipt: AnchorReceipt }) {
           <div>
             <dt className="text-dim">Explorer</dt>
             <dd className="break-all">
-              <a
+              <ExternalLink
                 href={receipt.explorerUrl}
-                target="_blank"
-                rel="noreferrer"
                 className="font-medium text-blush-500 hover:text-blush-600"
               >
                 View transaction
-              </a>
+              </ExternalLink>
             </dd>
           </div>
         )}

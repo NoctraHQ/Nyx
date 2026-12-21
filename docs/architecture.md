@@ -349,6 +349,13 @@ runtime calls such as `/status`'s `fetch`, and `e2e/`.
   `lib/wallet/session.ts`, the same in-memory path the send flow uses.
 - Neither phase should require touching `validation.ts`, `account.ts`, or
   the `ui/` primitives — that is the signal the seams are right.
+- dApp connectivity plugs in at `lib/dapp/` (signing-API protocol, request
+  queue, permission grants, SEP-7 parsing; [ADR 0006](adr/0006-signing-api.md),
+  #67). It is a prototype with a mock transport: it imports nothing from
+  `lib/wallet/` (the `wallet-internals` boundary rule covers it like every
+  `lib/` module) and approval executes only through a host-injected
+  callback, so wiring the real signer and popup transport later is a
+  maintainer seam, not a refactor of the consent rules.
 
 ## Testing strategy
 
@@ -763,6 +770,7 @@ never reach the screen. Non-lifecycle errors return `null` and callers
 fall back to `friendlyErrorMessage()` (`lib/errors.ts`). Send,
 Trustlines, and History surfaces all route through this mapping;
 submission/retry behaviour itself is unchanged.
+
 ## ADR — Portfolio valuation uses Horizon DEX mid-price (testnet, indicative only)
 
 - **Status:** accepted (issue #47)

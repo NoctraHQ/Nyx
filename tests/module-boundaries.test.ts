@@ -474,7 +474,14 @@ const ALLOWLIST: AllowEntry[] = [
     rule: "components-via-provider",
     file: "components/SecurityActivity.tsx",
     module: "lib/wallet/security-log",
-    symbols: ["clearSecurityLog", "loadSecurityLog", "subscribeSecurityLog", "SECURITY_LOG_STORAGE_KEY", "SecurityLogEntry", "SecurityLogSnapshot"],
+    symbols: [
+      "clearSecurityLog",
+      "loadSecurityLog",
+      "subscribeSecurityLog",
+      "SECURITY_LOG_STORAGE_KEY",
+      "SecurityLogEntry",
+      "SecurityLogSnapshot",
+    ],
     kind: "seam",
     reason:
       "SecurityActivity is the dedicated viewer for the local security log; it reads/clears log entries only and never touches secret material.",
@@ -486,6 +493,15 @@ const ALLOWLIST: AllowEntry[] = [
     symbols: ["MIN_PASSWORD_LENGTH"],
     kind: "test",
     reason: "Asserts strength scoring against the real minimum password length constant.",
+  },
+  {
+    rule: "wallet-internals",
+    file: "tests/accessible-forms.test.tsx",
+    module: "lib/wallet/keystore",
+    symbols: "*",
+    kind: "test",
+    reason:
+      "Mock unlock dynamically imports only WalletPasswordError (dynamic imports scan as *) so the unlock page's instanceof handling and accessible error summary are exercised.",
   },
 ];
 

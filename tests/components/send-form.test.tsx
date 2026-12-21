@@ -122,7 +122,9 @@ describe("SendForm", () => {
     await click(h.button("Review payment"));
     await flush();
     expect(h.text()).toContain("Review payment");
-    expect(h.text()).toContain(VALID_DESTINATION);
+    // The review screen groups the destination address in blocks of four
+    // for fingerprint checking, so compare with whitespace removed.
+    expect(h.text().replace(/\s+/g, "")).toContain(VALID_DESTINATION);
     expect(signAndSubmit).not.toHaveBeenCalled();
 
     const confirm = h.button("Confirm and send on testnet");

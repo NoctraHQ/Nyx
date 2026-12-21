@@ -8,6 +8,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **SEP-1 anchor discovery** (`lib/anchors/toml.ts`): allowlist-only HTTPS
+  fetch of `/.well-known/stellar.toml` with size, timeout, and redirect
+  bounds, and a bounded hand-rolled parser that validates the SEP-1 subset
+  Nyx needs and fails closed on hostile or malformed files. Cross-host
+  endpoints are surfaced as warnings, never silently trusted. The shipped
+  allowlist is empty until a maintainer reviews the first anchor.
+- **Anchor transaction status polling** (`lib/anchors/status.ts`,
+  `lib/anchors/history.ts`): SEP-6/24 `/transaction` polling at a
+  ≥10-second cadence with backoff, hidden-tab and locked-wallet pauses, and
+  terminal-state stops. Anchor rows appear in history labelled
+  `statusSource: "anchor"`, distinct from on-chain rows; an explorer link
+  is shown only for a Horizon-confirmed hash.
+- **dApp signing API design** (ADR 0006, `lib/dapp/`): versioned request
+  lifecycle, permission grants, review-before-approve contract, bounded
+  mock request queue with timeout, dedupe, replay, and rate limits, and a
+  strict SEP-7 link parser. Design and prototype only — no live transport
+  and no real signing is reachable.
+- **Soroban contract-token balances** (`lib/soroban/balances.ts`,
+  `lib/soroban/assets.ts`): read-only simulation of `balance(address)` for
+  a local, user-managed contract watchlist (empty by default), exact
+  BigInt i128/decimals formatting, per-asset failure isolation, and a
+  clearly separated "Contract assets" section beside classic balances,
+  labelled as not trustlines with no reserve implications.
 - **Live incoming-payment watcher** (`lib/stellar/watcher.ts`): read-only
   cursor-based Horizon polling with persisted cursor, dedupe by transaction
   hash + operation index, exact BigInt stroop totals, jittered exponential

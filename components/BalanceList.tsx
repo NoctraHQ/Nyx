@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { Card, CardTitle } from "./ui/Card";
 import { Badge } from "./ui/Badge";
+import { Button } from "./ui/Button";
+import { Input } from "./ui/Input";
 import { ExternalLink } from "./ui/ExternalLink";
 import { AssetDetail } from "./AssetDetail";
 import { useWallet } from "./WalletProvider";
@@ -38,6 +40,16 @@ import {
   valuatePortfolio,
   type ValuationView,
 } from "../lib/stellar/valuation";
+import {
+  createContractWatchlistStore,
+  truncateContractId,
+  type ContractWatchlistStore,
+  type WatchlistEntry,
+} from "../lib/soroban/assets";
+import {
+  fetchContractBalances,
+  type ContractBalanceResult,
+} from "../lib/soroban/balances";
 
 type FundingState = "idle" | "requesting" | "confirming" | "funded" | "failed";
 
@@ -116,7 +128,11 @@ function AssetMetadataDetails({
         />
       )}
       <div className="min-w-0">
-        {metadata.name && <p className="text-xs font-medium text-ink dark:text-ink-dark">{metadata.name}</p>}
+        {metadata.name && (
+          <p className="text-xs font-medium text-ink dark:text-ink-dark">
+            {metadata.name}
+          </p>
+        )}
         {metadata.description && (
           <p className="text-xs text-dim dark:text-dim-dark">{metadata.description}</p>
         )}
@@ -133,6 +149,339 @@ function AssetMetadataDetails({
           {metadata.stale ? " · cached copy, refresh failed (stale)" : ""}
         </p>
       </div>
+    </div>
+  );
+}
+
+type ContractRowState = ContractBalanceResult | "loading";
+
+/**
+ * Contract assets (issue #68): Soroban token balances for the user's own
+ * local watchlist, read by simulation only.
+ *
+ * Deliberately separated from the trustline balances above: these are not
+ * trustlines, hold no reserve, and do not affect the minimum balance.
+ * Symbol/name are contract-reported and unverified (a contract can claim
+ * any symbol), so the contract id is always shown — truncated, with a
+ * copy button for the full id. The watchlist starts empty; Nyx suggests
+ * and endorses no token. Failures are per-row: one bad/archived contract
+ * shows an inline error while the others still load.
+ */
+function ContractAssetsSection({ publicKey }: { publicKey: string | null }) {
+  const storeRef = useRef<ContractWatchlistStore | null>(null);
+  const [entries, setEntries] = useState<WatchlistEntry[]>([]);
+  const [rows, setRows] = useState<Record<string, ContractRowState>>({});
+  const [storageWarning, setStorageWarning] = useState("");
+  const [newContractId, setNewContractId] = useState("");
+  const [addError, setAddError] = useState<string | null>(null);
+  const [copyMessage, setCopyMessage] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [cooldown, setCooldown] = useState(false);
+  // Bumped on account change/unmount so a slow simulation for a previous
+  // account can never write its result into the current view.
+  const generationRef = useRef(0);
+  const activeLoadsRef = useRef(0);
+  const lastLoadStartedRef = useRef(0);
+  const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const load = useCallback(
+    async (contractIds: string[]) => {
+      if (!publicKey || contractIds.length === 0) return;
+      const generation = generationRef.current;
+      lastLoadStartedRef.current = Date.now();
+      activeLoadsRef.current++;
+      setRefreshing(true);
+      setRows((prev) => {
+        const next = { ...prev };
+        for (const id of contractIds) next[id] = "loading";
+        return next;
+      });
+      try {
+        await fetchContractBalances(publicKey, contractIds, {
+          onResult: (result) => {
+            if (generationRef.current !== generation) return;
+            setRows((prev) => ({ ...prev, [result.contractId]: result }));
+          },
+        });
+      } catch {
+        // fetchContractBalances isolates per-contract failures into error
+        // results; a rejection here would be a programming error, and the
+        // rows are reset below rather than left as skeletons forever.
+        if (generationRef.current === generation) {
+          setRows((prev) => {
+            const next = { ...prev };
+            for (const id of contractIds) {
+              if (next[id] === "loading") delete next[id];
+            }
+            return next;
+          });
+        }
+      } finally {
+        activeLoadsRef.current--;
+        if (activeLoadsRef.current === 0) setRefreshing(false);
+      }
+    },
+    [publicKey]
+  );
+
+  // Load the watchlist from localStorage after mount (external system;
+  // reading it during render would mismatch the server-rendered empty
+  // list), then check balances. Re-runs when the account changes.
+  useEffect(() => {
+    const generation = generationRef;
+    generation.current++;
+    if (!storeRef.current) storeRef.current = createContractWatchlistStore();
+    const store = storeRef.current;
+    const list = store.list();
+    setEntries(list);
+    setStorageWarning(store.warning());
+    setRows({});
+    void load(list.map((entry) => entry.contractId));
+    return () => {
+      generation.current++;
+    };
+  }, [load]);
+
+  useEffect(
+    () => () => {
+      if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
+    },
+    []
+  );
+
+  function refresh() {
+    // Refresh respects the same minimum interval as Horizon polling:
+    // each contract costs several simulations, so no refresh spam.
+    const waitMs = lastLoadStartedRef.current + MIN_REFRESH_INTERVAL_MS - Date.now();
+    if (waitMs > 0) {
+      setCooldown(true);
+      if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
+      cooldownTimerRef.current = setTimeout(() => setCooldown(false), waitMs);
+      return;
+    }
+    setCooldown(false);
+    void load(entries.map((entry) => entry.contractId));
+  }
+
+  function addContract(event: FormEvent) {
+    event.preventDefault();
+    if (!storeRef.current) storeRef.current = createContractWatchlistStore();
+    try {
+      const list = storeRef.current.add(newContractId);
+      const added = list.find((entry) => entry.contractId === newContractId.trim());
+      setEntries(list);
+      setStorageWarning(storeRef.current.warning());
+      setNewContractId("");
+      setAddError(null);
+      // Only the new contract is checked; existing rows keep their values.
+      if (added) void load([added.contractId]);
+    } catch (error) {
+      setAddError(
+        error instanceof Error ? error.message : "That contract id could not be added."
+      );
+    }
+  }
+
+  function removeContract(contractId: string) {
+    if (!storeRef.current) storeRef.current = createContractWatchlistStore();
+    setEntries(storeRef.current.remove(contractId));
+    setStorageWarning(storeRef.current.warning());
+    setRows((prev) => {
+      const next = { ...prev };
+      delete next[contractId];
+      return next;
+    });
+  }
+
+  async function copyContractId(contractId: string) {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("no clipboard");
+      await navigator.clipboard.writeText(contractId);
+      setCopyMessage(`Copied contract id ${truncateContractId(contractId)}.`);
+    } catch {
+      setCopyMessage(`Copy failed. Full contract id: ${contractId}`);
+    }
+  }
+
+  return (
+    <div className="mt-5 border-t border-blush-200 pt-4 dark:border-blush-800">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h3 className="text-sm font-semibold text-ink dark:text-ink-dark">
+          Contract assets
+        </h3>
+        {entries.length > 0 && (
+          <button
+            type="button"
+            disabled={refreshing || !publicKey}
+            onClick={refresh}
+            className="inline-flex min-h-[var(--nyx-control-min-height)] items-center text-xs font-medium text-blush-700 underline underline-offset-2 hover:text-blush-600 disabled:opacity-50"
+          >
+            {refreshing ? "Checking…" : "Refresh contract balances"}
+          </button>
+        )}
+      </div>
+      <p className="mt-1 text-xs text-dim dark:text-dim-dark">
+        Balances held in Soroban token contracts you chose to watch, read by simulation
+        only — nothing is signed or submitted. These are not trustlines: no XLM reserve is
+        held or deducted for them, and they do not affect your minimum balance. Symbol and
+        name are reported by each contract and unverified, so always check the contract
+        id.
+      </p>
+      {cooldown && (
+        <p className="mt-1 text-xs text-dim dark:text-dim-dark" role="status">
+          Please wait a few seconds between contract-balance refreshes.
+        </p>
+      )}
+      {storageWarning && (
+        <p className="mt-1 text-xs text-dim dark:text-dim-dark" role="status">
+          {storageWarning}
+        </p>
+      )}
+      {copyMessage && (
+        <p className="mt-1 break-all text-xs text-dim dark:text-dim-dark" role="status">
+          {copyMessage}
+        </p>
+      )}
+
+      {entries.length === 0 ? (
+        <p className="mt-3 text-sm text-dim dark:text-dim-dark">
+          No contract assets watched yet. Add a Soroban token contract id below to see its
+          balance here. Nyx does not suggest or endorse any token.
+        </p>
+      ) : (
+        <ul className="mt-2 divide-y divide-blush-200 dark:divide-blush-800">
+          {entries.map((entry) => {
+            const row = rows[entry.contractId];
+            const truncated = truncateContractId(entry.contractId);
+            const symbol = row && row !== "loading" ? row.symbol : undefined;
+            const name = row && row !== "loading" ? row.name : undefined;
+            return (
+              <li key={entry.contractId} className="py-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium text-ink dark:text-ink-dark">
+                        {symbol ?? "Contract token"}
+                      </span>
+                      <Badge tone="neutral">Soroban contract</Badge>
+                      {row && row !== "loading" && row.status === "error" && (
+                        <Badge tone="danger">Couldn&apos;t load</Badge>
+                      )}
+                    </div>
+                    {name && name !== symbol && (
+                      <p className="mt-0.5 text-xs text-dim dark:text-dim-dark">
+                        {name} (contract-reported, unverified)
+                      </p>
+                    )}
+                    <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-dim dark:text-dim-dark">
+                      <span
+                        className="font-mono"
+                        title={entry.contractId}
+                        aria-label={`Contract id ${entry.contractId}`}
+                      >
+                        {truncated}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void copyContractId(entry.contractId)}
+                        aria-label={`Copy full contract id ${truncated}`}
+                        className="inline-flex min-h-[var(--nyx-control-min-height)] items-center font-medium text-blush-700 underline underline-offset-2 hover:text-blush-600"
+                      >
+                        Copy
+                      </button>
+                    </p>
+                    <p className="text-xs text-dim dark:text-dim-dark">
+                      via Soroban contract — not a trustline
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    {row === "loading" ? (
+                      <div
+                        role="status"
+                        aria-label={`Loading balance for contract ${truncated}`}
+                      >
+                        <div
+                          aria-hidden="true"
+                          className="ml-auto h-4 w-24 animate-pulse rounded bg-blush-100 dark:bg-blush-800"
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="ml-auto mt-1 h-3 w-16 animate-pulse rounded bg-blush-100 dark:bg-blush-800"
+                        />
+                        <span className="sr-only">Loading contract balance…</span>
+                      </div>
+                    ) : row?.status === "ok" ? (
+                      <>
+                        <p className="break-all text-sm font-medium text-ink dark:text-ink-dark">
+                          {row.formattedBalance ?? row.rawBalance}
+                          {symbol ? ` ${symbol}` : ""}
+                          {row.formattedBalance === null ? " (raw units)" : ""}
+                        </p>
+                        {row.formattedBalance !== null && row.decimals !== undefined && (
+                          <p className="text-xs text-dim dark:text-dim-dark">
+                            {row.rawBalance} raw units · {row.decimals} decimals
+                          </p>
+                        )}
+                      </>
+                    ) : row?.status === "error" ? (
+                      <p className="max-w-xs text-left text-xs text-danger dark:text-danger-dark">
+                        {row.message}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-dim dark:text-dim-dark">
+                        {publicKey
+                          ? "Balance not checked yet."
+                          : "Unlock your account to check this balance."}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => removeContract(entry.contractId)}
+                      aria-label={`Remove contract ${truncated} from watchlist`}
+                      className="inline-flex min-h-[var(--nyx-control-min-height)] items-center text-xs font-medium text-blush-700 underline underline-offset-2 hover:text-blush-600"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+                {row &&
+                  row !== "loading" &&
+                  row.status === "ok" &&
+                  row.warnings.length > 0 && (
+                    <ul className="mt-1 space-y-0.5">
+                      {row.warnings.map((warning) => (
+                        <li key={warning} className="text-xs text-dim dark:text-dim-dark">
+                          {warning}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <form onSubmit={addContract} className="mt-3 flex flex-wrap items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <Input
+            label="Watch a contract (C-address)"
+            placeholder="C…"
+            value={newContractId}
+            onChange={(event) => {
+              setNewContractId(event.target.value);
+              setAddError(null);
+            }}
+            error={addError ?? undefined}
+            hint="Stored only in this browser. Adding a contract creates no trustline."
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </div>
+        <Button type="submit" variant="secondary">
+          Add contract
+        </Button>
+      </form>
     </div>
   );
 }
@@ -348,10 +697,17 @@ export function BalanceList({
       <Card>
         <CardTitle>Balance</CardTitle>
         {watcherNotice && (
-          <p className="mb-2 text-xs text-dim dark:text-dim-dark" role="status">{watcherNotice}</p>
+          <p className="mb-2 text-xs text-dim dark:text-dim-dark" role="status">
+            {watcherNotice}
+          </p>
         )}
-        <p className="text-sm font-medium text-ink dark:text-ink-dark">{lifecycle.headline}</p>
-        <p className="mt-1 text-sm text-dim dark:text-dim-dark" role={merged ? "alert" : "status"}>
+        <p className="text-sm font-medium text-ink dark:text-ink-dark">
+          {lifecycle.headline}
+        </p>
+        <p
+          className="mt-1 text-sm text-dim dark:text-dim-dark"
+          role={merged ? "alert" : "status"}
+        >
           {lifecycle.description}
         </p>
         {friendbotAccountUrl(publicKey) && (
@@ -370,7 +726,9 @@ export function BalanceList({
             {lifecycle.estimatedReserve ? ", estimated" : ""}).
           </p>
         )}
-        <p className="mt-3 break-all font-mono text-xs text-ink dark:text-ink-dark">{publicKey}</p>
+        <p className="mt-3 break-all font-mono text-xs text-ink dark:text-ink-dark">
+          {publicKey}
+        </p>
         <p className="mt-1 text-xs text-dim dark:text-dim-dark">
           This public address is safe to share; the QR code for it is on the Receive
           screen. Never share your secret key or seed phrase.
@@ -424,190 +782,209 @@ export function BalanceList({
   const breakdown = reserve?.breakdown;
   return (
     <>
-    <Card>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <CardTitle>Balance</CardTitle>
-        {watcherNotice && (
-          <p className="mb-2 text-xs text-dim dark:text-dim-dark" role="status">{watcherNotice}</p>
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <CardTitle>Balance</CardTitle>
+          {watcherNotice && (
+            <p className="mb-2 text-xs text-dim dark:text-dim-dark" role="status">
+              {watcherNotice}
+            </p>
+          )}
+          {status === "loading" && balances.length > 0 && (
+            <span
+              role="status"
+              aria-live="polite"
+              className="text-xs text-dim dark:text-dim-dark"
+            >
+              Refreshing…
+            </span>
+          )}
+        </div>
+        {status === "error" && error && (
+          <p className="mb-3 text-sm text-danger dark:text-danger-dark" role="alert">
+            Could not load balances: {error}
+          </p>
         )}
-        {status === "loading" && balances.length > 0 && (
-          <span role="status" aria-live="polite" className="text-xs text-dim dark:text-dim-dark">
-            Refreshing…
-          </span>
-        )}
-      </div>
-      {status === "error" && error && (
-        <p className="mb-3 text-sm text-danger dark:text-danger-dark" role="alert">
-          Could not load balances: {error}
-        </p>
-      )}
-      {(lifecycle.state === "funded-below-reserve" || lifecycle.exactlyAtReserve) &&
-        status !== "error" && (
-          <div
-            className="mb-3 rounded-xl border border-blush-200 bg-blush-50 dark:border-blush-800 dark:bg-blush-900 px-3 py-2"
-            role={lifecycle.state === "funded-below-reserve" ? "alert" : "status"}
-          >
-            <p className="text-sm font-medium text-ink dark:text-ink-dark">{lifecycle.headline}</p>
-            <p className="mt-1 text-sm text-dim dark:text-dim-dark">{lifecycle.description}</p>
-            <p className="mt-1 text-sm text-dim dark:text-dim-dark">{lifecycle.action}</p>
-          </div>
-        )}
-      {status === "loading" && balances.length === 0 ? (
-        <p className="text-sm text-dim dark:text-dim-dark" role="status">
-          Loading balances…
-        </p>
-      ) : balances.length === 0 && status !== "error" ? (
-        <p className="text-sm text-dim dark:text-dim-dark">No assets yet.</p>
-      ) : (
-        <ul className="divide-y divide-blush-200 dark:divide-blush-800">
-          {balances.map((b) => {
-            const isXlm = b.assetCode === "native";
-            const available = b.available ?? b.total;
-            const availablePositive = compareAmounts(available, "0") > 0;
-            const assetBreakdown = breakdown?.assets.find(
-              (a) =>
-                a.assetCode === b.assetCode &&
-                (a.assetIssuer ?? undefined) === b.assetIssuer
-            );
-            return (
-              <li key={`${b.assetCode}-${b.assetIssuer ?? "xlm"}`} className="py-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-ink dark:text-ink-dark">
-                      {isXlm ? "XLM" : b.assetCode}
-                    </span>
-                    {!isXlm && (
-                      <Badge tone="neutral">{b.assetIssuer?.slice(0, 8)}…</Badge>
-                    )}
-                  </div>
-                  <div className="min-w-0 text-right">
-                    <p
-                      className={`text-sm font-medium ${availablePositive ? "text-ink dark:text-ink-dark" : "text-dim dark:text-dim-dark"}`}
+        {(lifecycle.state === "funded-below-reserve" || lifecycle.exactlyAtReserve) &&
+          status !== "error" && (
+            <div
+              className="mb-3 rounded-xl border border-blush-200 bg-blush-50 dark:border-blush-800 dark:bg-blush-900 px-3 py-2"
+              role={lifecycle.state === "funded-below-reserve" ? "alert" : "status"}
+            >
+              <p className="text-sm font-medium text-ink dark:text-ink-dark">
+                {lifecycle.headline}
+              </p>
+              <p className="mt-1 text-sm text-dim dark:text-dim-dark">
+                {lifecycle.description}
+              </p>
+              <p className="mt-1 text-sm text-dim dark:text-dim-dark">
+                {lifecycle.action}
+              </p>
+            </div>
+          )}
+        {status === "loading" && balances.length === 0 ? (
+          <p className="text-sm text-dim dark:text-dim-dark" role="status">
+            Loading balances…
+          </p>
+        ) : balances.length === 0 && status !== "error" ? (
+          <p className="text-sm text-dim dark:text-dim-dark">No assets yet.</p>
+        ) : (
+          <ul className="divide-y divide-blush-200 dark:divide-blush-800">
+            {balances.map((b) => {
+              const isXlm = b.assetCode === "native";
+              const available = b.available ?? b.total;
+              const availablePositive = compareAmounts(available, "0") > 0;
+              const assetBreakdown = breakdown?.assets.find(
+                (a) =>
+                  a.assetCode === b.assetCode &&
+                  (a.assetIssuer ?? undefined) === b.assetIssuer
+              );
+              return (
+                <li key={`${b.assetCode}-${b.assetIssuer ?? "xlm"}`} className="py-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-ink dark:text-ink-dark">
+                        {isXlm ? "XLM" : b.assetCode}
+                      </span>
+                      {!isXlm && (
+                        <Badge tone="neutral">{b.assetIssuer?.slice(0, 8)}…</Badge>
+                      )}
+                    </div>
+                    <div className="min-w-0 text-right">
+                      <p
+                        className={`text-sm font-medium ${availablePositive ? "text-ink dark:text-ink-dark" : "text-dim dark:text-dim-dark"}`}
+                      >
+                        {available} {isXlm ? "XLM" : b.assetCode} available
+                      </p>
+                      <p className="text-xs text-dim dark:text-dim-dark">
+                        of {b.total} total
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedAsset(b)}
+                      className="inline-flex min-h-[var(--nyx-control-min-height)] items-center text-xs font-medium text-blush-600 hover:text-blush-700"
+                      aria-label={`View ${isXlm ? "XLM" : b.assetCode} asset details`}
                     >
-                      {available} {isXlm ? "XLM" : b.assetCode} available
-                    </p>
-                    <p className="text-xs text-dim dark:text-dim-dark">of {b.total} total</p>
+                      Details
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedAsset(b)}
-                    className="inline-flex min-h-[var(--nyx-control-min-height)] items-center text-xs font-medium text-blush-600 hover:text-blush-700"
-                    aria-label={`View ${isXlm ? "XLM" : b.assetCode} asset details`}
-                  >
-                    Details
-                  </button>
-                </div>
-                {!isXlm && (
-                  <AssetMetadataDetails
-                    code={b.assetCode}
-                    metadata={
-                      b.assetIssuer
-                        ? assetMetadata.get(assetMetadataKey(b.assetCode, b.assetIssuer))
-                        : undefined
-                    }
-                  />
-                )}
-                {assetBreakdown && (
-                  <details className="mt-1">
-                    <summary className="cursor-pointer py-1 text-xs font-medium text-blush-700 underline underline-offset-2">
-                      Why isn&apos;t it all available?
-                    </summary>
-                    <dl className="mt-2 space-y-1 text-xs text-dim dark:text-dim-dark">
-                      <div className="flex justify-between">
-                        <dt>Total</dt>
-                        <dd>{assetBreakdown.total}</dd>
-                      </div>
-                      {isXlm && breakdown && (
-                        <>
-                          <div className="flex justify-between">
-                            <dt>
-                              Account reserve (2 × {breakdown.baseReserve} XLM
-                              {breakdown.estimated ? ", estimated" : ""})
-                            </dt>
-                            <dd>−{stroopsToAmount(breakdown.accountComponentStroops)}</dd>
-                          </div>
-                          <div className="flex justify-between">
-                            <dt>
-                              Sub-entry reserves ({breakdown.subentryCount}:{" "}
-                              {breakdown.composition.trustlines} trustlines
-                              {breakdown.composition.poolShareTrustlines > 0
-                                ? `, ${breakdown.composition.poolShareTrustlines} pool-share`
-                                : ""}
-                              {breakdown.composition.offers !== null
-                                ? `, ${breakdown.composition.offers} offers`
-                                : ""}
-                              {breakdown.composition.extraSigners > 0
-                                ? `, ${breakdown.composition.extraSigners} extra signers`
-                                : ""}
-                              {breakdown.composition.dataEntries > 0
-                                ? `, ${breakdown.composition.dataEntries} data entries`
-                                : ""}
-                              )
-                            </dt>
-                            <dd>
-                              −{stroopsToAmount(breakdown.subentryComponentStroops)}
-                            </dd>
-                          </div>
-                          {breakdown.hasSponsorship && (
+                  {!isXlm && (
+                    <AssetMetadataDetails
+                      code={b.assetCode}
+                      metadata={
+                        b.assetIssuer
+                          ? assetMetadata.get(
+                              assetMetadataKey(b.assetCode, b.assetIssuer)
+                            )
+                          : undefined
+                      }
+                    />
+                  )}
+                  {assetBreakdown && (
+                    <details className="mt-1">
+                      <summary className="cursor-pointer py-1 text-xs font-medium text-blush-700 underline underline-offset-2">
+                        Why isn&apos;t it all available?
+                      </summary>
+                      <dl className="mt-2 space-y-1 text-xs text-dim dark:text-dim-dark">
+                        <div className="flex justify-between">
+                          <dt>Total</dt>
+                          <dd>{assetBreakdown.total}</dd>
+                        </div>
+                        {isXlm && breakdown && (
+                          <>
                             <div className="flex justify-between">
                               <dt>
-                                Sponsorship ({breakdown.numSponsoring} sponsoring,{" "}
-                                {breakdown.numSponsored} sponsored)
+                                Account reserve (2 × {breakdown.baseReserve} XLM
+                                {breakdown.estimated ? ", estimated" : ""})
                               </dt>
-                              <dd>included above</dd>
+                              <dd>
+                                −{stroopsToAmount(breakdown.accountComponentStroops)}
+                              </dd>
                             </div>
-                          )}
-                        </>
-                      )}
-                      <div className="flex justify-between">
-                        <dt>Committed to open offers (selling liabilities)</dt>
-                        <dd>−{assetBreakdown.sellingLiabilities}</dd>
-                      </div>
-                      <div className="flex justify-between font-medium text-ink dark:text-ink-dark">
-                        <dt>Available to send</dt>
-                        <dd>{assetBreakdown.available}</dd>
-                      </div>
-                      {assetBreakdown.shortfallStroops > 0n && (
-                        <p className="text-danger dark:text-danger-dark" role="alert">
-                          Reserves and offer commitments exceed this balance by{" "}
-                          {assetBreakdown.shortfall}, so nothing is available to send
-                          until offers are cancelled or the account is funded.
-                        </p>
-                      )}
-                      {isXlm && breakdown?.estimated && (
-                        <p>
-                          Estimated: the live base reserve could not be read from Horizon,
-                          so {breakdown.baseReserve} XLM per entry is assumed.
-                        </p>
-                      )}
-                    </dl>
-                  </details>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {reserve && (
-        <p className="mt-3 text-xs text-dim dark:text-dim-dark">
-          Minimum balance: {reserve.totalReserved} XLM ({reserve.baseReserveXlm} account +{" "}
-          {reserve.perEntryReserveXlm} XLM per sub-entry × {reserve.subentryCount}
-          {reserve.estimated ? ", estimated" : ""}). Reserved XLM can&apos;t be sent but
-          is returned when you remove trustlines or offers.
-        </p>
-      )}
-      {selectedAsset && (
-        <AssetDetail
-          assetCode={
-            selectedAsset.assetCode === "native" ? "XLM" : selectedAsset.assetCode
-          }
-          assetIssuer={selectedAsset.assetIssuer}
-          balance={selectedAsset.total}
-          limit={selectedAsset.limit}
-          onClose={() => setSelectedAsset(null)}
-        />
-      )}
-    </Card>
+                            <div className="flex justify-between">
+                              <dt>
+                                Sub-entry reserves ({breakdown.subentryCount}:{" "}
+                                {breakdown.composition.trustlines} trustlines
+                                {breakdown.composition.poolShareTrustlines > 0
+                                  ? `, ${breakdown.composition.poolShareTrustlines} pool-share`
+                                  : ""}
+                                {breakdown.composition.offers !== null
+                                  ? `, ${breakdown.composition.offers} offers`
+                                  : ""}
+                                {breakdown.composition.extraSigners > 0
+                                  ? `, ${breakdown.composition.extraSigners} extra signers`
+                                  : ""}
+                                {breakdown.composition.dataEntries > 0
+                                  ? `, ${breakdown.composition.dataEntries} data entries`
+                                  : ""}
+                                )
+                              </dt>
+                              <dd>
+                                −{stroopsToAmount(breakdown.subentryComponentStroops)}
+                              </dd>
+                            </div>
+                            {breakdown.hasSponsorship && (
+                              <div className="flex justify-between">
+                                <dt>
+                                  Sponsorship ({breakdown.numSponsoring} sponsoring,{" "}
+                                  {breakdown.numSponsored} sponsored)
+                                </dt>
+                                <dd>included above</dd>
+                              </div>
+                            )}
+                          </>
+                        )}
+                        <div className="flex justify-between">
+                          <dt>Committed to open offers (selling liabilities)</dt>
+                          <dd>−{assetBreakdown.sellingLiabilities}</dd>
+                        </div>
+                        <div className="flex justify-between font-medium text-ink dark:text-ink-dark">
+                          <dt>Available to send</dt>
+                          <dd>{assetBreakdown.available}</dd>
+                        </div>
+                        {assetBreakdown.shortfallStroops > 0n && (
+                          <p className="text-danger dark:text-danger-dark" role="alert">
+                            Reserves and offer commitments exceed this balance by{" "}
+                            {assetBreakdown.shortfall}, so nothing is available to send
+                            until offers are cancelled or the account is funded.
+                          </p>
+                        )}
+                        {isXlm && breakdown?.estimated && (
+                          <p>
+                            Estimated: the live base reserve could not be read from
+                            Horizon, so {breakdown.baseReserve} XLM per entry is assumed.
+                          </p>
+                        )}
+                      </dl>
+                    </details>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {reserve && (
+          <p className="mt-3 text-xs text-dim dark:text-dim-dark">
+            Minimum balance: {reserve.totalReserved} XLM ({reserve.baseReserveXlm} account
+            + {reserve.perEntryReserveXlm} XLM per sub-entry × {reserve.subentryCount}
+            {reserve.estimated ? ", estimated" : ""}). Reserved XLM can&apos;t be sent but
+            is returned when you remove trustlines or offers.
+          </p>
+        )}
+        <ContractAssetsSection publicKey={publicKey} />
+        {selectedAsset && (
+          <AssetDetail
+            assetCode={
+              selectedAsset.assetCode === "native" ? "XLM" : selectedAsset.assetCode
+            }
+            assetIssuer={selectedAsset.assetIssuer}
+            balance={selectedAsset.total}
+            limit={selectedAsset.limit}
+            onClose={() => setSelectedAsset(null)}
+          />
+        )}
+      </Card>
       {balances.length > 0 && (
         <Card>
           <div className="flex items-center justify-between">
