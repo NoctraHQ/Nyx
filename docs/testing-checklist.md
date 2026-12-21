@@ -67,6 +67,13 @@ Data: [funded accounts and multi-page payments](qa-cookbook.md#recipe-6-multi-pa
       and a fee of ~0.0000100 XLM. Nothing is signed until you confirm.
 - [ ] **Confirm and send** → success screen shows a tx hash and a working
       explorer link.
+- [ ] Send the same amount, asset, destination, and memo again within five
+      minutes → the review warns and links to the earlier transaction; the
+      acknowledgement checkbox is required, then permits the repeat. Change
+      the memo and verify it is not treated as a duplicate.
+- [ ] Send to your own address → review warns and requires acknowledgement.
+      With no loaded or fresh history, review says duplicate checking was not
+      possible rather than implying it passed.
 - [ ] Dashboard activity lists the sent payment in deep neutral with the
       memo; account 2 shows it received in muted green.
 - [ ] Available XLM reflects the reserve note (1 XLM base + 0.5 per

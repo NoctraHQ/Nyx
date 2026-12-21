@@ -10,6 +10,7 @@ import { click, createHarness, flush, typeInto, type Harness } from "./helpers";
  */
 
 const VALID_DESTINATION = "GCDNJUBQSX7AJWLJACMJ7I4BC3Z47BQUTMHEICZLE6MU4KQBRYG5JY6B";
+const SENDER_PUBLIC_KEY = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 
 const signAndSubmit = vi.fn(async () => "abc123hash");
 const refresh = vi.fn(async () => {});
@@ -28,7 +29,7 @@ vi.mock("../../lib/stellar/payments", () => ({
 
 function baseWallet() {
   return {
-    publicKey: "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+    publicKey: SENDER_PUBLIC_KEY,
     walletStatus: "unlocked",
     account: { sequence: "1" },
     balances: [
@@ -131,6 +132,30 @@ describe("SendForm", () => {
     expect(signAndSubmit).toHaveBeenCalledTimes(1);
     expect(h.text()).toContain("Payment sent");
     expect(h.text()).toContain("abc123hash");
+  });
+
+  it("requires keyboard-operable acknowledgement for a self-send warning", async () => {
+    await h.render(<SendForm />);
+    await typeInto(h.byLabel("Destination address"), SENDER_PUBLIC_KEY);
+    await typeInto(h.byLabel("Amount"), "1");
+    await click(h.button("Review payment"));
+    await flush();
+
+    expect(
+      h.byRole("alert").some((item) => item.textContent?.includes("own wallet"))
+    ).toBe(true);
+    const confirm = h.button("Confirm and send on testnet");
+    expect(confirm.disabled).toBe(true);
+
+    const acknowledgement = h.container.querySelector<HTMLInputElement>(
+      'input[type="checkbox"]'
+    );
+    if (!acknowledgement) throw new Error("self-send acknowledgement was not rendered");
+    await click(acknowledgement);
+    expect(confirm.disabled).toBe(false);
+    await click(confirm);
+    await flush();
+    expect(signAndSubmit).toHaveBeenCalledTimes(1);
   });
 
   it("review button is disabled while account is loading/absent", async () => {

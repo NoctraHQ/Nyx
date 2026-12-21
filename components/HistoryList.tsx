@@ -24,6 +24,7 @@ import {
   groupHistoryEntries,
 } from "../lib/history/grouping";
 import { deriveAccountLifecycle, describeLifecycleError } from "../lib/stellar/lifecycle";
+import { publishRecentHistory } from "../lib/stellar/recent-history";
 
 function formatRowHeadline(entry: HistoryOperationEntry): string {
   const asset = entry.assetCode === "native" ? "XLM" : entry.assetCode;
@@ -108,6 +109,7 @@ export function HistoryList({
   // Merged-while-viewing detection for this view (see lifecycle.ts).
   const [wasFunded, setWasFunded] = useState(false);
   const [entries, setEntries] = useState<HistoryOperationEntry[]>([]);
+  const [entriesAccount, setEntriesAccount] = useState<string | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [loadingInitial, setLoadingInitial] = useState(false);
@@ -157,6 +159,7 @@ export function HistoryList({
         return;
       }
       setEntries(page.entries);
+      setEntriesAccount(publicKey);
       setNextCursor(page.nextCursor);
       setHasLoadedOnce(true);
     } catch (e) {
@@ -184,6 +187,7 @@ export function HistoryList({
           return;
         }
         setEntries((prev) => appendHistoryPage(prev, page.entries));
+        setEntriesAccount(publicKey);
         setNextCursor(page.nextCursor);
         setAnnouncement(
           page.entries.length > 0
@@ -260,6 +264,7 @@ export function HistoryList({
       void loadInitial();
     } else if (!publicKey) {
       setEntries([]);
+      setEntriesAccount(null);
       setNextCursor(null);
       setHasLoadedOnce(false);
       setInitialError(null);
@@ -280,6 +285,17 @@ export function HistoryList({
       void refreshHead();
     }
   }, [refreshSignal, publicKey, notFunded, refreshHead]);
+
+  useEffect(() => {
+    if (publicKey && entriesAccount === publicKey && hasLoadedOnce && !initialError) {
+      publishRecentHistory(
+        publicKey,
+        entries
+          .filter((entry) => entry.operationType === "payment")
+          .map(toReceiptEntry)
+      );
+    }
+  }, [publicKey, entriesAccount, entries, hasLoadedOnce, initialError]);
 
   const copyReceipt = async (entry: HistoryOperationEntry) => {
     const text = formatHistoryReceipt(toReceiptEntry(entry), {

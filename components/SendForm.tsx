@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { Card, CardTitle } from "./ui/Card";
 import { Button } from "./ui/Button";
@@ -34,6 +34,14 @@ import { friendlyErrorMessage } from "../lib/errors";
 import { describeLifecycleError } from "../lib/stellar/lifecycle";
 import { AddressBook } from "./AddressBook";
 import { browserContactStore, type Contact } from "../lib/contacts";
+import {
+  DUPLICATE_PAYMENT_WINDOW_MS,
+  findLikelyDuplicate,
+} from "../lib/stellar/duplicate-check";
+import {
+  getRecentHistorySnapshot,
+  subscribeRecentHistory,
+} from "../lib/stellar/recent-history";
 
 /**
  * Federation lookup state for a `name*domain` destination. A resolution is
@@ -118,6 +126,14 @@ export function SendForm() {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [showAddressBook, setShowAddressBook] = useState(false);
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
+  const [acknowledgedWarningKey, setAcknowledgedWarningKey] = useState<string | null>(
+    null
+  );
+  const recentHistory = useSyncExternalStore(
+    subscribeRecentHistory,
+    getRecentHistorySnapshot,
+    () => null
+  );
 
   const reloadContacts = () => {
     setContacts(browserContactStore()?.list() ?? []);
@@ -193,6 +209,34 @@ export function SendForm() {
   // underneath and comes back if the destination stops being federated.
   const federationMemo = resolution?.memo;
   const effectiveMemo = federationMemo ?? memo;
+  const paymentDestination = resolution?.accountId ?? trimmedDestination;
+  const historyIsFresh =
+    recentHistory?.account === publicKey &&
+    Date.now() - recentHistory.fetchedAt <= DUPLICATE_PAYMENT_WINDOW_MS;
+  const likelyDuplicate =
+    historyIsFresh && recentHistory && selected?.balance
+      ? findLikelyDuplicate(
+          {
+            destination: paymentDestination,
+            assetCode: selected.balance.assetCode,
+            assetIssuer: selected.balance.assetIssuer,
+            amount: amount.trim(),
+            memo: effectiveMemo || undefined,
+          },
+          recentHistory.entries
+        )
+      : null;
+  const isSelfSend = Boolean(publicKey && paymentDestination === publicKey);
+  const warningKey = JSON.stringify([
+    publicKey,
+    paymentDestination,
+    selected?.balance.assetCode,
+    selected?.balance.assetIssuer,
+    amount.trim(),
+    effectiveMemo,
+  ]);
+  const warningAcknowledged = acknowledgedWarningKey === warningKey;
+  const hasPaymentWarning = isSelfSend || likelyDuplicate !== null;
 
   // Debounced federation lookup. Editing is never blocked by a slow
   // server: input stays live, and stale answers are dropped by token.
@@ -359,6 +403,7 @@ export function SendForm() {
 
   const confirmSend = async () => {
     if (!account || !publicKey) return;
+    if (hasPaymentWarning && !warningAcknowledged) return;
     if (!validateFields()) {
       setStage("form");
       return;
@@ -403,7 +448,7 @@ export function SendForm() {
         sequence: account.sequence,
         // Federated destinations pay the confirmed resolved account,
         // never the name*domain text itself.
-        destination: resolution ? resolution.accountId : destination.trim(),
+        destination: paymentDestination,
         assetCode: asset.assetCode,
         assetIssuer: asset.assetIssuer,
         amount: amount.trim(),
@@ -546,6 +591,44 @@ export function SendForm() {
             </dd>
           </div>
         </dl>
+        {isSelfSend && (
+          <p className="mt-4 rounded-xl border border-blush-200 bg-blush-50 p-3 text-sm text-ink" role="alert">
+            This payment is going to your own wallet address. Check the destination
+            carefully; self-sends cannot be reversed.
+          </p>
+        )}
+        {likelyDuplicate && (
+          <p className="mt-3 rounded-xl border border-blush-200 bg-blush-50 p-3 text-sm text-ink" role="alert">
+            A matching successful payment was found at{" "}
+            {new Date(likelyDuplicate.createdAt).toLocaleString()}.{" "}
+            <ExternalLink
+              href={explorerTxUrl(likelyDuplicate.hash)}
+              className="font-medium text-blush-700 underline"
+            >
+              Review the prior transaction
+            </ExternalLink>
+            .
+          </p>
+        )}
+        {!historyIsFresh && (
+          <p className="mt-3 text-sm text-dim" role="status">
+            Recent payment history is unavailable or stale, so duplicate payments could
+            not be checked.
+          </p>
+        )}
+        {hasPaymentWarning && (
+          <label className="mt-3 flex items-start gap-2 text-sm text-ink">
+            <input
+              type="checkbox"
+              checked={warningAcknowledged}
+              onChange={(event) =>
+                setAcknowledgedWarningKey(event.target.checked ? warningKey : null)
+              }
+              className="mt-0.5 accent-blush-500"
+            />
+            I understand this may be a self-send or duplicate and want to continue.
+          </label>
+        )}
         {error && <p className="mt-3 text-sm text-danger">{error}</p>}
         <div className="mt-5 flex gap-3">
           <Button
@@ -555,7 +638,10 @@ export function SendForm() {
           >
             Back
           </Button>
-          <Button onClick={() => void confirmSend()} disabled={stage === "sending"}>
+          <Button
+            onClick={() => void confirmSend()}
+            disabled={stage === "sending" || (hasPaymentWarning && !warningAcknowledged)}
+          >
             {stage === "sending"
               ? "Signing and submitting…"
               : `Confirm and send on ${stellarConfig.name}`}
