@@ -9,6 +9,7 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        white: "#FFFFFF",
         // Rose-pink brand scale on a white base.
         blush: {
           50: "#FFFBFB", // page background
