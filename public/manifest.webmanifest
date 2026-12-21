@@ -1,0 +1,42 @@
+{
+  "background_color": "#FFFBFB",
+  "categories": ["finance"],
+  "description": "A soft, clean Stellar wallet: send and receive XLM and custom assets on testnet.",
+  "dir": "ltr",
+  "display": "standalone",
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "/icons/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "/icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "192x192",
+      "src": "/icons/maskable-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "/icons/maskable-512.png",
+      "type": "image/png"
+    }
+  ],
+  "id": "/",
+  "lang": "en",
+  "name": "Nyx — Stellar wallet",
+  "orientation": "portrait",
+  "prefer_related_applications": false,
+  "scope": "/",
+  "short_name": "Nyx",
+  "start_url": "/",
+  "theme_color": "#D9606F"
+}

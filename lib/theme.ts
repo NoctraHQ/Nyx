@@ -6,8 +6,16 @@
  */
 export const BRAND_ROSE = "#D9606F"; // blush-500
 export const SURFACE_WHITE = "#FFFFFF";
-/** Dark page background (blush-950), noted for PWA manifest theme_color (#61). */
+/** Light page background (blush-50); PWA manifest background_color (#76). */
+export const LIGHT_PAGE_BG = "#FFFBFB";
+/** Dark page background (blush-950); dark viewport theme-color (#76). */
 export const DARK_PAGE_BG = "#161012";
+/**
+ * PWA manifest theme_color (#76): the blush-500 brand accent, matching
+ * `theme_color` in public/manifest.webmanifest (a static file, so the
+ * value is duplicated there and pinned by tests/pwa-manifest.test.ts).
+ */
+export const PWA_THEME_COLOR = BRAND_ROSE;
 
 export const THEME_STORAGE_KEY = "nyx.theme.v1";
 
