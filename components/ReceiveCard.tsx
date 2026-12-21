@@ -7,6 +7,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { Card, CardTitle } from "./ui/Card";
 import { Button } from "./ui/Button";
 import { ExternalLink } from "./ui/ExternalLink";
+import { useLocale } from "./LocaleProvider";
 import { useWallet } from "./WalletProvider";
 import { stellarConfig, explorerAccountUrl } from "../lib/stellar/config";
 import { BRAND_ROSE, SURFACE_WHITE } from "../lib/theme";
@@ -19,6 +20,7 @@ import { ESTIMATED_BASE_RESERVE_STROOPS } from "../lib/stellar/reserves";
  * on white. Only Stellar-network assets should ever be sent to this address.
  */
 export function ReceiveCard() {
+  const { t, dir, formatAmount } = useLocale();
   const { publicKey, accountLabel, notFunded, balances, reserve, refresh, status } =
     useWallet();
   const [copied, setCopied] = useState(false);
@@ -59,12 +61,14 @@ export function ReceiveCard() {
     }
   };
 
+  const arrow = dir === "rtl" ? "←" : "→";
+
   return (
     <Card className="mx-auto max-w-md text-center">
-      <CardTitle>Receive on {stellarConfig.name}</CardTitle>
+      <CardTitle>{t("receive.title", { network: stellarConfig.name })}</CardTitle>
       {showLifecycle && (
         <div
-          className="mb-4 rounded-xl border border-blush-200 bg-blush-50 px-4 py-3 text-left"
+          className="mb-4 rounded-xl border border-blush-200 bg-blush-50 px-4 py-3 text-start"
           role={lifecycle.state === "merged-closed" ? "alert" : "status"}
         >
           <p className="text-sm font-medium text-ink">{lifecycle.headline}</p>
@@ -72,10 +76,13 @@ export function ReceiveCard() {
           <p className="mt-1 text-sm text-dim">{lifecycle.action}</p>
           {lifecycle.minimumStartingBalance && (
             <p className="mt-2 text-xs text-dim">
-              Minimum starting balance: {lifecycle.minimumStartingBalance} XLM (2 ×{" "}
-              {lifecycle.baseReserve} XLM base reserve
-              {lifecycle.estimatedReserve ? ", estimated" : ""}). The QR code and address
-              below are public and safe to share.
+              {t("receive.minStartingBalance", {
+                minimum: formatAmount(lifecycle.minimumStartingBalance),
+                baseReserve: formatAmount(lifecycle.baseReserve ?? "0.5"),
+                estimatedSuffix: lifecycle.estimatedReserve
+                  ? t("receive.estimatedSuffix")
+                  : "",
+              })}
             </p>
           )}
           <div className="mt-3 flex flex-wrap gap-4">
@@ -85,14 +92,14 @@ export function ReceiveCard() {
               onClick={() => void refresh()}
               className="text-sm font-medium text-blush-500 hover:text-blush-600 disabled:opacity-50"
             >
-              Refresh
+              {t("receive.refresh")}
             </button>
             {stellarConfig.friendbotUrl && lifecycle.state === "unfunded" && (
               <Link
                 href="/"
                 className="text-sm font-medium text-blush-500 hover:text-blush-600"
               >
-                Fund with Friendbot on the dashboard
+                {t("receive.fundWithFriendbot")}
               </Link>
             )}
           </div>
@@ -110,22 +117,22 @@ export function ReceiveCard() {
       {accountLabel && (
         <p className="mb-1 text-sm font-semibold text-ink">{accountLabel}</p>
       )}
-      <p className="mt-4 break-all font-mono text-xs text-ink">{publicKey}</p>
-      <div className="mt-4 flex justify-center gap-3">
+      <p dir="ltr" className="mt-4 break-all font-mono text-xs text-ink">
+        {publicKey}
+      </p>
+      <div className="mt-4 flex flex-wrap justify-center gap-3">
         <Button variant="secondary" onClick={() => void copy()}>
-          {copied ? "Copied!" : "Copy address"}
+          {copied ? t("receive.copied") : t("receive.copyAddress")}
         </Button>
         <ExternalLink
           href={explorerAccountUrl(publicKey)}
           className="flex items-center text-sm font-medium text-blush-500 hover:text-blush-600"
         >
-          View account →
+          {t("receive.viewAccount")} {arrow}
         </ExternalLink>
       </div>
       <p className="mt-5 rounded-xl bg-blush-100 px-4 py-3 text-xs text-ink">
-        Only send <strong>Stellar assets</strong> to this address. Coins from other
-        networks (Bitcoin, Ethereum, …) cannot be recovered — the Stellar network is the
-        only thing Nyx can see.
+        {t("receive.stellarOnlyWarning")}
       </p>
     </Card>
   );

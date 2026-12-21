@@ -41,6 +41,10 @@ export const KNOWN_ENTRIES: readonly KnownEntry[] = [
     key: "nyx:anchors:sep24:pending:v1",
     purpose: "In-progress SEP-24 anchor deposit/withdraw session IDs.",
   },
+  {
+    key: "nyx.locale.v1",
+    purpose: "Selected UI language code (non-secret display preference).",
+  },
 ];
 
 /** Subset of keys this panel is allowed to clear. */

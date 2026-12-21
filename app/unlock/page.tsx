@@ -8,6 +8,7 @@ import { Card, CardTitle } from "../../components/ui/Card";
 import { PasswordInput } from "../../components/ui/PasswordInput";
 import { Input } from "../../components/ui/Input";
 import { useSensitiveField } from "../../components/useSensitiveField";
+import { useLocale } from "../../components/LocaleProvider";
 import { useWallet } from "../../components/WalletProvider";
 import { INACTIVITY_TIMEOUT_MS } from "../../lib/wallet/session";
 import {
@@ -35,7 +36,9 @@ const RECOVERY_GUIDE_URL = "https://github.com/NoctraHQ/Nyx/blob/main/docs/recov
  */
 export default function UnlockPage() {
   const router = useRouter();
+  const { t, dir } = useLocale();
   const { friendlyError } = useWallet();
+  const arrow = dir === "rtl" ? "←" : "→";
 
   const [publicKey, setPublicKey] = useState<string | null>(null);
   const [corrupted, setCorrupted] = useState(false);
@@ -100,23 +103,19 @@ export default function UnlockPage() {
   if (corrupted) {
     return (
       <Card className="mx-auto max-w-md">
-        <CardTitle>Wallet data unreadable</CardTitle>
-        <p className="text-sm text-ink">
-          The stored wallet data is damaged and cannot be decrypted, and your password
-          cannot repair it. If you have your secret key backed up (starts with S, 56
-          characters), import it to restore the same account — this replaces the damaged
-          data. Without that backup, this wallet cannot be recovered: Nyx has no account,
-          email reset, or support override.
-        </p>
+        <CardTitle>{t("unlock.corruptedTitle")}</CardTitle>
+        <p className="text-sm text-ink">{t("unlock.corruptedBody")}</p>
         <div className="mt-4 flex flex-wrap items-center gap-4">
-          <Button onClick={() => router.replace("/create")}>Set up a wallet</Button>
+          <Button onClick={() => router.replace("/create")}>
+            {t("unlock.setupWallet")}
+          </Button>
           <a
             href={RECOVERY_GUIDE_URL}
             target="_blank"
             rel="noreferrer"
             className="text-sm font-medium text-blush-500 hover:text-blush-600"
           >
-            Read the recovery guide →
+            {t("create.recoveryGuide")} {arrow}
           </a>
         </div>
       </Card>
@@ -125,18 +124,18 @@ export default function UnlockPage() {
 
   return (
     <Card className="mx-auto max-w-md">
-      <CardTitle>Unlock your wallet</CardTitle>
+      <CardTitle>{t("unlock.title")}</CardTitle>
       {publicKey && (
         <p className="text-sm text-dim">
-          Stored account:{" "}
-          <span className="font-mono text-xs text-ink">
+          {t("unlock.storedAccount")}{" "}
+          <span dir="ltr" className="inline-block font-mono text-xs text-ink">
             {publicKey.slice(0, 8)}…{publicKey.slice(-8)}
           </span>
         </p>
       )}
       <div className="mt-4 flex flex-col gap-4">
         <PasswordInput
-          label="Password"
+          label={t("unlock.passwordLabel")}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="current-password"
@@ -145,29 +144,20 @@ export default function UnlockPage() {
         {error && <p className="text-sm text-danger">{error}</p>}
         <div>
           <Button onClick={() => void submit()} disabled={busy || password.length === 0}>
-            {busy ? "Unlocking…" : "Unlock"}
+            {busy ? t("unlock.unlocking") : t("unlock.unlockButton")}
           </Button>
         </div>
-        <p className="text-xs text-dim">
-          The key stays in memory only while unlocked and locks itself after {minutes}{" "}
-          minutes of inactivity or when this tab closes.
-        </p>
+        <p className="text-xs text-dim">{t("unlock.autoLockNote", { minutes })}</p>
         <div className="border-t border-blush-200 pt-4">
-          <p className="text-sm font-medium text-ink">Forgot your password?</p>
-          <p className="mt-1 text-sm text-dim">
-            There is no reset email or recovery link: Nyx has no account and never
-            received your password. Your password only unlocks the encrypted copy stored
-            in this browser. Your secret key backup (starts with S, 56 characters) is the
-            account itself — import it to restore access and choose a new password.
-            Without that backup, a locked wallet cannot be recovered.
-          </p>
+          <p className="text-sm font-medium text-ink">{t("unlock.forgotTitle")}</p>
+          <p className="mt-1 text-sm text-dim">{t("unlock.forgotBody")}</p>
           <div className="mt-3 flex flex-wrap items-center gap-4">
             <button
               type="button"
               className="text-sm font-medium text-blush-500 hover:text-blush-600"
               onClick={() => router.replace("/create")}
             >
-              Restore with secret key backup →
+              {t("unlock.restoreWithBackup")} {arrow}
             </button>
             <a
               href={RECOVERY_GUIDE_URL}
@@ -175,7 +165,7 @@ export default function UnlockPage() {
               rel="noreferrer"
               className="text-sm font-medium text-blush-500 hover:text-blush-600"
             >
-              Read the recovery guide →
+              {t("create.recoveryGuide")} {arrow}
             </a>
           </div>
         </div>

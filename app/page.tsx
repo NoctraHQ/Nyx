@@ -7,10 +7,12 @@ import { ClaimableBalances } from "../components/ClaimableBalances";
 import { DisplayPreferences } from "../components/DisplayPreferences";
 import { HistoryList } from "../components/HistoryList";
 import { Button } from "../components/ui/Button";
+import { useLocale } from "../components/LocaleProvider";
 import { useWallet } from "../components/WalletProvider";
 
 /** Dashboard: balances with reserves, and recent activity. */
 export default function DashboardPage() {
+  const { t } = useLocale();
   const { status, error, refresh, notFunded, balances, reserve, walletStatus } =
     useWallet();
   // Merged-while-viewing: a Horizon 404 alone cannot distinguish a
@@ -31,15 +33,15 @@ export default function DashboardPage() {
   }, [walletStatus, notFunded, reserve, balances.length]);
 
   const handleRefreshAll = async () => {
-    setRefreshStatus("Refreshing balances and activity…");
+    setRefreshStatus(t("dashboard.refreshStatusStart"));
     setRefreshSignal((n) => n + 1);
     await refresh();
-    setRefreshStatus("Dashboard refreshed.");
+    setRefreshStatus(t("dashboard.refreshStatusDone"));
   };
 
   return (
     <div className="flex flex-col gap-[var(--nyx-list-gap)]">
-      <h1 className="sr-only">Wallet dashboard</h1>
+      <h1 className="sr-only">{t("dashboard.heading")}</h1>
       <p role="status" aria-live="polite" className="sr-only">
         {refreshStatus}
       </p>
@@ -52,7 +54,7 @@ export default function DashboardPage() {
               type="button"
               onClick={() => void handleRefreshAll()}
             >
-              Retry
+              {t("dashboard.retry")}
             </Button>
           </div>
         </div>
@@ -62,11 +64,11 @@ export default function DashboardPage() {
         <Button
           variant="ghost"
           type="button"
-          aria-label="Refresh balances and activity"
+          aria-label={t("dashboard.refreshAria")}
           aria-busy={status === "loading"}
           onClick={() => void handleRefreshAll()}
         >
-          {status === "loading" ? "Refreshing…" : "Refresh"}
+          {status === "loading" ? t("dashboard.refreshing") : t("dashboard.refresh")}
         </Button>
       </div>
       <ClaimableBalances />
