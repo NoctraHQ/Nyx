@@ -6,6 +6,7 @@ import { stellarConfig } from "../lib/stellar/config";
 import { Button } from "./ui/Button";
 import { Card, CardTitle } from "./ui/Card";
 import { Input } from "./ui/Input";
+import { copyText, DEFAULT_CLIPBOARD_AUTO_CLEAR_MS } from "../lib/clipboard";
 
 export function SavedContracts({ onSelect }: { onSelect?: (contractId: string) => void }) {
   const store = useRef<ReturnType<typeof createSavedContractsStore> | null>(null);
@@ -134,11 +135,13 @@ export function SavedContracts({ onSelect }: { onSelect?: (contractId: string) =
                 <div className="mt-2 flex flex-wrap gap-2">
                   {onSelect && <Button type="button" variant="secondary" onClick={() => onSelect(item.contractId)}>Select</Button>}
                   <Button type="button" variant="ghost" onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(item.contractId);
+                    const result = await copyText(item.contractId, {
+                      autoClearMs: DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+                    });
+                    if (result.status === "copied") {
                       setMessage("Contract address copied.");
                       setError("");
-                    } catch {
+                    } else {
                       setError("Clipboard unavailable. Select and copy the address manually.");
                     }
                   }}>Copy address</Button>

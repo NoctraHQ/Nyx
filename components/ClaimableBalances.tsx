@@ -15,6 +15,7 @@ import {
   type PredicateReadiness,
 } from "../lib/stellar/claimable";
 import { friendlyErrorMessage } from "../lib/errors";
+import { copyText, DEFAULT_CLIPBOARD_AUTO_CLEAR_MS } from "../lib/clipboard";
 
 function truncateAddress(address: string): string {
   if (address.length <= 14) return address;
@@ -39,14 +40,20 @@ function readinessBadge(readiness: PredicateReadiness): {
 
 function CopyableAddress({ label, address }: { label: string; address: string }) {
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const handleCopy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(address);
+    const result = await copyText(address, {
+      autoClearMs: DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+    });
+    if (result.status === "copied") {
       setCopied(true);
+      setFailed(false);
       setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Clipboard API may be unavailable in restricted contexts.
+    } else {
+      // Clipboard API unavailable/denied: the full address is in the
+      // title and the fallback text below for manual selection.
+      setFailed(true);
     }
   }, [address]);
 
@@ -64,6 +71,15 @@ function CopyableAddress({ label, address }: { label: string; address: string })
       >
         {copied ? "Copied" : "Copy"}
       </button>
+      <span role="status" aria-live="polite" className="sr-only">
+        {copied ? `${label} address copied.` : ""}
+      </span>
+      {failed && (
+        <span className="block">
+          Copy failed. Select manually:{" "}
+          <code className="select-all break-all font-mono text-ink">{address}</code>
+        </span>
+      )}
     </span>
   );
 }

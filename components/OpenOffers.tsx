@@ -18,6 +18,7 @@ import {
 } from "../lib/stellar/offers";
 import { explorerAccountUrl } from "../lib/stellar/config";
 import { MIN_REFRESH_INTERVAL_MS } from "../lib/stellar/client";
+import { copyText, DEFAULT_CLIPBOARD_AUTO_CLEAR_MS } from "../lib/clipboard";
 
 /**
  * Read-only viewer for the connected account's open DEX offers.
@@ -31,23 +32,27 @@ import { MIN_REFRESH_INTERVAL_MS } from "../lib/stellar/client";
 
 type LoadState = "idle" | "loading" | "ready" | "error";
 
-function copyToClipboard(text: string) {
-  void navigator.clipboard.writeText(text).catch(() => undefined);
-}
-
 /** Render a single asset column: "XLM" or "CODE + truncated issuer + copy". */
 function AssetCell({ asset }: { asset: OfferAsset }) {
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   if (asset.code === "native") {
     return <span className="font-medium text-ink">XLM</span>;
   }
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!asset.issuer) return;
-    copyToClipboard(asset.issuer);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    const result = await copyText(asset.issuer, {
+      autoClearMs: DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+    });
+    if (result.status === "copied") {
+      setCopied(true);
+      setFailed(false);
+      setTimeout(() => setCopied(false), 1500);
+    } else {
+      setFailed(true);
+    }
   };
 
   return (
@@ -60,11 +65,22 @@ function AssetCell({ asset }: { asset: OfferAsset }) {
             type="button"
             aria-label={copied ? "Copied" : `Copy issuer address for ${asset.code}`}
             className="ml-1 cursor-pointer opacity-60 hover:opacity-100"
-            onClick={handleCopy}
+            onClick={() => void handleCopy()}
           >
             {copied ? "✓" : "⎘"}
           </button>
         </Badge>
+      )}
+      <span role="status" aria-live="polite" className="sr-only">
+        {copied ? `Issuer address for ${asset.code} copied.` : ""}
+      </span>
+      {failed && asset.issuer && (
+        <span className="block text-xs text-dim">
+          Copy failed. Select manually:{" "}
+          <code className="select-all break-all font-mono text-ink">
+            {asset.issuer}
+          </code>
+        </span>
       )}
     </span>
   );

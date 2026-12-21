@@ -5,6 +5,7 @@ import { useState } from "react";
 import { anchorReceiptText, type AnchorReceipt } from "../lib/anchors/receipt";
 import { Button } from "./ui/Button";
 import { Card, CardTitle } from "./ui/Card";
+import { copyText, DEFAULT_CLIPBOARD_AUTO_CLEAR_MS } from "../lib/clipboard";
 
 /**
  * Printable/copyable redacted anchor receipt (issue #127). Rendered from
@@ -25,11 +26,13 @@ export function AnchorReceiptCard({ receipt }: { receipt: AnchorReceipt }) {
       : receipt.transactionId;
 
   const copy = async (kind: "text" | "json", value: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
+    const result = await copyText(value, {
+      autoClearMs: DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+    });
+    if (result.status === "copied") {
       setCopied(kind);
       setFallback("");
-    } catch {
+    } else {
       setCopied(null);
       setFallback(value);
     }

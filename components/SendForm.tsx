@@ -65,6 +65,11 @@ import { describeLifecycleError } from "../lib/stellar/lifecycle";
 import { AddressBook } from "./AddressBook";
 import { browserContactStore, type Contact } from "../lib/contacts";
 import { AddressFingerprint } from "./AddressFingerprint";
+import {
+  addressFingerprint,
+  copyText,
+  DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+} from "../lib/clipboard";
 import { isQrScannerSupported } from "../lib/qr/scanner";
 import { QrScannerModal } from "./QrScannerModal";
 import { buildPaymentReceiptText } from "../lib/payment-receipt";
@@ -997,12 +1002,14 @@ export function SendForm() {
         explorerTxUrl(txHash),
         stellarConfig.name
       );
-      try {
-        await navigator.clipboard.writeText(text);
+      const result = await copyText(text, {
+        autoClearMs: DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+      });
+      if (result.status === "copied") {
         setCopiedReceipt(true);
         setReceiptCopyFallback(null);
         setTimeout(() => setCopiedReceipt(false), 2000);
-      } catch {
+      } else {
         setReceiptCopyFallback(text);
       }
     };
@@ -1122,7 +1129,10 @@ export function SendForm() {
                 <>
                   <span className="font-sans text-sm">{selectedContact.nickname}</span>
                   <br />
-                  {destination.trim()}
+                  <AddressFingerprint
+                    address={destination.trim()}
+                    className="text-right"
+                  />
                 </>
               ) : (
                 <AddressFingerprint address={destination.trim()} className="text-right" />
@@ -1364,6 +1374,22 @@ export function SendForm() {
             {destinationPasteWarning}
           </p>
         )}
+        {!federated && isValidAddress(destination.trim()) && (
+          <p
+            className="rounded-xl border border-blush-200 bg-blush-50 px-3 py-2 text-xs text-dim dark:border-blush-800 dark:bg-blush-900 dark:text-dim-dark"
+            role="status"
+          >
+            Destination fingerprint{" "}
+            <span className="font-mono font-semibold text-ink dark:text-ink-dark">
+              {addressFingerprint(destination.trim())}
+            </span>
+            . If you pasted this address, verify the fingerprint matches the
+            recipient&apos;s before sending — especially for large sends.
+            Clipboard-swapping malware changes the middle, so check the first
+            and last characters against a trusted source. This is a warning,
+            not a blocker.
+          </p>
+        )}
         {federation.status === "resolving" && (
           <p className="text-sm text-dim dark:text-dim-dark" role="status">
             Looking up {federation.address}…
@@ -1379,8 +1405,16 @@ export function SendForm() {
             <p className="text-sm font-medium text-ink dark:text-ink-dark">
               {federation.resolution.federatedAddress} resolves to:
             </p>
-            <p className="mt-1 break-all font-mono text-xs text-ink dark:text-ink-dark">
-              {federation.resolution.accountId}
+            <AddressFingerprint
+              address={federation.resolution.accountId}
+              className="mt-1"
+            />
+            <p className="mt-1 text-xs text-dim dark:text-dim-dark">
+              Fingerprint{" "}
+              <span className="font-mono font-semibold text-ink dark:text-ink-dark">
+                {addressFingerprint(federation.resolution.accountId)}
+              </span>{" "}
+              — verify it matches the account you mean to pay.
             </p>
             <dl className="mt-2 space-y-1 text-sm">
               <div className="flex justify-between gap-4">

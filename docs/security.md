@@ -297,6 +297,49 @@ Instead it reinforces checks the browser and the user control:
 Copy checklist for reviewers lives in
 [docs/testing-checklist.md](testing-checklist.md#31-anti-phishing-cues-and-copy-checklist-issue-23).
 
+## Clipboard and on-screen secret-display hygiene (issue #22)
+
+Copying an address is routine; copying anything secret-adjacent is where
+clipboard managers, sync services, and other apps silently retain value.
+Nyx's clipboard policy is enforced in one place — `copyText` in
+`lib/clipboard.ts`, used directly or through `components/ui/CopyButton.tsx`
+by every copy affordance in the app. No ad-hoc `navigator.clipboard` writes
+remain outside that helper (a source-audit test enforces this).
+
+- **What may be copied:** public values only — account/contract/issuer
+  addresses, transaction hashes, memos, receipts, and redacted diagnostics.
+  The secret key and passwords are never offered a copy button. The create
+  flow shows the secret once for manual transcription with an explicit
+  "no copy button on purpose" note, and the helper itself refuses any
+  payload containing a secret-shaped (`S…`, 56-character) value, whole or
+  embedded, so a receipt or diagnostic that somehow picked one up cannot
+  leak it through a copy button.
+- **User gesture only:** writes happen from an explicit click/tap handler.
+  Nothing copies on render, on a timer, or in the background.
+- **Auto-clear is best-effort, never promised:** copy actions request a
+  60-second auto-clear. It only fires when the platform allows reading the
+  clipboard back and the clipboard still contains exactly what Nyx wrote;
+  newer user content is never wiped, and when read-back is unavailable or
+  denied Nyx does not clear blindly. Clipboard managers and cross-device
+  sync may retain their own copies regardless, and UI copy says so.
+- **Permission denial degrades, never errors:** when the Clipboard API is
+  unavailable (insecure context, old browser) or permission is denied, the
+  UI shows the value as selectable text for manual copying and announces
+  the failure to screen readers. No value is lost and no raw error is shown.
+- **Anti-substitution fingerprint:** receive and send both show the same
+  first/last-six-character fingerprint (`GABCDE…UVWXYZ`). Receive prompts
+  the user to verify it after pasting; SendForm shows it for a valid
+  destination (and for the federation-resolved account) as a non-blocking
+  verify-on-paste warning, especially for large sends. The grouped
+  `AddressFingerprint` display remains the full-address check on review.
+- **Limits:** Nyx cannot control browser extensions, OS clipboard history,
+  or sync services, and does not claim to. Manual selection of the
+  one-time secret display remains possible by design — backup requires
+  transcription — but Nyx never puts a secret on the clipboard itself.
+
+Manual checks live in
+[docs/testing-checklist.md](testing-checklist.md#34-clipboard-and-secret-display-hygiene-issue-22).
+
 ## If the user's device is compromised
 
 Advise users (and remember when testing):

@@ -32,6 +32,7 @@ import {
 } from "../lib/stellar/tx-tracker";
 import { useTxTracker } from "./useTxTracker";
 import { formatHistoryReceipt } from "../lib/history/receipt";
+import { copyText, DEFAULT_CLIPBOARD_AUTO_CLEAR_MS } from "../lib/clipboard";
 import {
   formatAbsoluteHistoryTime,
   formatRelativeHistoryTime,
@@ -447,13 +448,14 @@ export function HistoryList({
     const text = formatHistoryReceipt(toReceiptEntry(entry), {
       accountAddress: publicKey ?? undefined,
     });
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error("no clipboard");
-      await navigator.clipboard.writeText(text);
+    const result = await copyText(text, {
+      autoClearMs: DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+    });
+    if (result.status === "copied") {
       setCopiedId(entry.id);
       setFallback(null);
       setAnnouncement("Receipt copied.");
-    } catch {
+    } else {
       setCopiedId(null);
       setFallback({ id: entry.id, text });
       setAnnouncement("Copy failed. Select the receipt text to copy it.");

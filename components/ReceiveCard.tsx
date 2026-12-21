@@ -5,14 +5,14 @@ import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 
 import { Card, CardTitle } from "./ui/Card";
-import { Button } from "./ui/Button";
+import { CopyButton } from "./ui/CopyButton";
 import { ExternalLink } from "./ui/ExternalLink";
 import { useWallet } from "./WalletProvider";
 import { AddressFingerprint } from "./AddressFingerprint";
 import { useConnectivity } from "./ConnectivityProvider";
 import { stellarConfig, explorerAccountUrl } from "../lib/stellar/config";
 import { BRAND_ROSE, SURFACE_WHITE } from "../lib/theme";
-import { friendlyErrorMessage } from "../lib/errors";
+import { addressFingerprint } from "../lib/clipboard";
 import { deriveAccountLifecycle } from "../lib/stellar/lifecycle";
 import { ESTIMATED_BASE_RESERVE_STROOPS } from "../lib/stellar/reserves";
 
@@ -24,7 +24,6 @@ export function ReceiveCard() {
   const { publicKey, accountLabel, notFunded, balances, reserve, refresh, status } =
     useWallet();
   const { snapshot } = useConnectivity();
-  const [copied, setCopied] = useState(false);
   // Merged-while-viewing detection for this view (see lifecycle.ts).
   const [wasFunded, setWasFunded] = useState(false);
 
@@ -51,16 +50,6 @@ export function ReceiveCard() {
   });
   const showLifecycle =
     lifecycle.state === "unfunded" || lifecycle.state === "merged-closed";
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(publicKey);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (e) {
-      console.error(friendlyErrorMessage(e));
-    }
-  };
 
   return (
     <Card className="mx-auto max-w-md text-center">
@@ -114,10 +103,15 @@ export function ReceiveCard() {
         <p className="mb-1 text-sm font-semibold text-ink dark:text-ink-dark">{accountLabel}</p>
       )}
             <AddressFingerprint address={publicKey} className="mt-4 text-left" />
+      <p className="mt-3 text-xs text-dim dark:text-dim-dark">
+        Verify fingerprint{" "}
+        <span className="font-mono font-semibold text-ink dark:text-ink-dark">
+          {addressFingerprint(publicKey)}
+        </span>{" "}
+        after pasting — if it differs, something swapped your clipboard.
+      </p>
       <div className="mt-4 flex justify-center gap-3">
-        <Button variant="secondary" onClick={() => void copy()}>
-          {copied ? "Copied!" : "Copy address"}
-        </Button>
+        <CopyButton value={publicKey} label="Copy address" />
         <ExternalLink
           href={explorerAccountUrl(publicKey)}
           className="flex items-center text-sm font-medium text-blush-500 hover:text-blush-600"
@@ -125,6 +119,12 @@ export function ReceiveCard() {
           View account →
         </ExternalLink>
       </div>
+      <p className="mt-2 text-xs text-dim dark:text-dim-dark">
+        Nyx tries to clear the copied address after 60 seconds if your
+        clipboard still holds it and your browser allows checking. Clipboard
+        managers and sync to other devices may keep their own copy, so
+        clearing is best-effort, not guaranteed.
+      </p>
       {snapshot.state === "offline" && (
         <p
           role="status"
