@@ -41,6 +41,10 @@ export const KNOWN_ENTRIES: readonly KnownEntry[] = [
     key: "nyx:anchors:sep24:pending:v1",
     purpose: "In-progress SEP-24 anchor deposit/withdraw session IDs.",
   },
+  {
+    key: "nyx.dapp.permissions.v1",
+    purpose: "Origin-scoped dApp permission grants (no secrets, bounded expiry).",
+  },
 ];
 
 /** Subset of keys this panel is allowed to clear. */

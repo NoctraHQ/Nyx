@@ -20,6 +20,7 @@ Every ADR is listed here, including proposed, rejected, and superseded ones.
 | ADR                                                                                               | Title                                                         | Status           | Date       | Issue |
 | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------- | ---------- | ----- |
 | [0001](0001-self-custody-keys.md)                                                                 | Self-custody keys instead of a browser extension              | accepted (0.2.0) | 2026-10-23 | —     |
+| [0003](0003-dapp-permissions.md)                                                                  | Origin-scoped dApp connection permissions                     | proposed         | 2026-12-21 | #66   |
 | [StreamPay](../architecture.md#adr--streampay-companion-is-read-only-claiming-is-maintainer-work) | StreamPay companion is read-only; claiming is maintainer work | accepted         | 2026-12-16 | #40   |
 
 The StreamPay record predates this process and lives inline in

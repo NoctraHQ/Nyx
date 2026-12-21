@@ -11,11 +11,12 @@ version is [SECURITY.md](../SECURITY.md). For plain-language user answers, see t
 
 Nyx writes three keys to `localStorage`. No other module may add a key without updating this table and `lib/data/local-data.ts`.
 
-| Key                            | Module                  | Clearable via data panel     | Contents                                                                                                                              |
-| ------------------------------ | ----------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `nyx.keystore.v1`              | `lib/wallet/storage.ts` | **No** — wallet removal only | AES-256-GCM encrypted wallet blob (version, KDF params, salt, IV, ciphertext, public key). Never contains the plaintext secret key.   |
-| `nyx.contracts.recent.v1`      | `lib/soroban/recent.ts` | Yes                          | JSON array of up to 8 recent contract simulation entries: `contractId`, `functionName`, `lastUsedAt`. Never contains argument values. |
-| `nyx:anchors:sep24:pending:v1` | `lib/anchors/sep24.ts`  | Yes                          | JSON object of in-progress SEP-24 anchor deposit/withdraw session IDs. Never contains SEP-10 tokens or funds.                         |
+| Key                            | Module                    | Clearable via data panel     | Contents                                                                                                                              |
+| ------------------------------ | ------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `nyx.keystore.v1`              | `lib/wallet/storage.ts`   | **No** — wallet removal only | AES-256-GCM encrypted wallet blob (version, KDF params, salt, IV, ciphertext, public key). Never contains the plaintext secret key.   |
+| `nyx.contracts.recent.v1`      | `lib/soroban/recent.ts`   | Yes                          | JSON array of up to 8 recent contract simulation entries: `contractId`, `functionName`, `lastUsedAt`. Never contains argument values. |
+| `nyx:anchors:sep24:pending:v1` | `lib/anchors/sep24.ts`    | Yes                          | JSON object of in-progress SEP-24 anchor deposit/withdraw session IDs. Never contains SEP-10 tokens or funds.                         |
+| `nyx.dapp.permissions.v1`      | `lib/dapp/permissions.ts` | Yes                          | Origin-scoped dApp permission grants (`origin`, `account`, `network`, `scopes`, `grantedAt`, `expiresAt`). Never contains secrets.    |
 
 **Rules**:
 
