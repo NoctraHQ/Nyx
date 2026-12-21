@@ -3,9 +3,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
+import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { DisplayPreferences } from "../../components/DisplayPreferences";
 import { Card, CardTitle } from "../../components/ui/Card";
+import { ExternalLink } from "../../components/ui/ExternalLink";
+import { useTxTracker } from "../../components/useTxTracker";
+import {
+  translateTxFailure,
+  type TrackedTransaction,
+} from "../../lib/stellar/tx-tracker";
+import { explorerTxUrl } from "../../lib/stellar/config";
+import { stroopsToAmount } from "../../lib/stellar/validation";
 import { HORIZON_TIMEOUT_MS, withTimeout } from "../../lib/stellar/client";
 import { stellarConfig } from "../../lib/stellar/config";
 import { friendlyErrorMessage } from "../../lib/errors";
@@ -49,7 +58,11 @@ const BUILD_COMMIT = process.env.NEXT_PUBLIC_COMMIT_SHA ?? "local";
 type CheckState = "idle" | "checking" | "ok" | "error";
 
 function persistenceTone(p: StorageHealth["persistence"]): string {
-  return p === "persisted" ? "text-success dark:text-success-dark" : p === "denied" ? "text-danger dark:text-danger-dark" : "text-dim dark:text-dim-dark";
+  return p === "persisted"
+    ? "text-success dark:text-success-dark"
+    : p === "denied"
+      ? "text-danger dark:text-danger-dark"
+      : "text-dim dark:text-dim-dark";
 }
 function persistenceLabel(p: StorageHealth["persistence"]): string {
   return {
@@ -159,13 +172,17 @@ function LocalDataPanel() {
                     )}
                   </p>
                 ) : entry.purpose ? (
-                  <p className="mt-0.5 text-xs text-dim dark:text-dim-dark">{entry.purpose}</p>
+                  <p className="mt-0.5 text-xs text-dim dark:text-dim-dark">
+                    {entry.purpose}
+                  </p>
                 ) : (
                   <p className="mt-0.5 text-xs text-dim italic">
                     Unknown key — name and size only; value not shown.
                   </p>
                 )}
-                <p className="mt-0.5 text-xs text-dim dark:text-dim-dark">{entry.sizeLabel}</p>
+                <p className="mt-0.5 text-xs text-dim dark:text-dim-dark">
+                  {entry.sizeLabel}
+                </p>
               </div>
 
               <div className="shrink-0">
@@ -213,7 +230,9 @@ function LocalDataPanel() {
               aria-label="Confirm clear all non-secret data"
               className="rounded-xl border border-danger bg-white p-4"
             >
-              <p className="text-sm font-medium text-ink dark:text-ink-dark">Clear all non-secret data?</p>
+              <p className="text-sm font-medium text-ink dark:text-ink-dark">
+                Clear all non-secret data?
+              </p>
               <p className="mt-1 text-xs text-dim dark:text-dim-dark">
                 This will remove preferences, recent contract calls, and pending anchor
                 sessions — but{" "}
@@ -242,7 +261,11 @@ function LocalDataPanel() {
           )}
 
           {clearAllState === "done" && (
-            <p role="status" aria-live="polite" className="text-sm text-success dark:text-success-dark">
+            <p
+              role="status"
+              aria-live="polite"
+              className="text-sm text-success dark:text-success-dark"
+            >
               {clearedCount === 0
                 ? "Nothing to clear — no non-secret data was stored."
                 : `Cleared ${clearedCount} entr${clearedCount === 1 ? "y" : "ies"}. Your wallet is untouched.`}
@@ -255,7 +278,18 @@ function LocalDataPanel() {
 }
 
 export default function StatusPage() {
-  const { publicKey, accountLabel, setAccountLabel, clearAccountLabel, walletStatus, balances, reserve, notFunded, status, fetchedAt } = useWallet();
+  const {
+    publicKey,
+    accountLabel,
+    setAccountLabel,
+    clearAccountLabel,
+    walletStatus,
+    balances,
+    reserve,
+    notFunded,
+    status,
+    fetchedAt,
+  } = useWallet();
   const [labelDraft, setLabelDraft] = useState(accountLabel ?? "");
   const [labelError, setLabelError] = useState<string | null>(null);
   const [state, setState] = useState<CheckState>("idle");
@@ -366,6 +400,17 @@ export default function StatusPage() {
       window.removeEventListener("offline", updateEnvironment);
     };
   }, []);
+  const [copiedHash, setCopiedHash] = useState<string | null>(null);
+  const { entries: tracked, dismiss: dismissTracked } = useTxTracker();
+
+  const copyHash = async (hash: string) => {
+    try {
+      await navigator.clipboard.writeText(hash);
+      setCopiedHash(hash);
+    } catch {
+      setCopiedHash(null);
+    }
+  };
 
   const checkHorizon = async () => {
     setState("checking");
@@ -404,12 +449,7 @@ export default function StatusPage() {
         network: stellarConfig.name,
         horizonUrl: stellarConfig.horizonUrl,
         horizonPing: {
-          status:
-            state === "idle"
-              ? "not-run"
-              : state === "error"
-                ? "failed"
-                : state,
+          status: state === "idle" ? "not-run" : state === "error" ? "failed" : state,
           latencyMs,
         },
         userAgent: environment.userAgent,
@@ -491,7 +531,9 @@ export default function StatusPage() {
         <dl className="mt-4 space-y-2 text-sm">
           <div className="flex flex-wrap justify-between gap-2">
             <dt className="text-dim dark:text-dim-dark">Network</dt>
-            <dd className="font-medium text-ink dark:text-ink-dark">{stellarConfig.name}</dd>
+            <dd className="font-medium text-ink dark:text-ink-dark">
+              {stellarConfig.name}
+            </dd>
           </div>
           <div className="flex flex-wrap justify-between gap-2">
             <dt className="text-dim dark:text-dim-dark">Horizon</dt>
@@ -513,7 +555,9 @@ export default function StatusPage() {
           </div>
           <div className="flex flex-wrap justify-between gap-2">
             <dt className="text-dim dark:text-dim-dark">Build commit</dt>
-            <dd className="font-mono text-xs text-ink dark:text-ink-dark">{BUILD_COMMIT}</dd>
+            <dd className="font-mono text-xs text-ink dark:text-ink-dark">
+              {BUILD_COMMIT}
+            </dd>
           </div>
           <div className="flex flex-wrap justify-between gap-2">
             <dt className="text-dim dark:text-dim-dark">Request timeout</dt>
@@ -528,8 +572,8 @@ export default function StatusPage() {
         <Card>
           <CardTitle>Account nickname</CardTitle>
           <p className="mb-3 text-sm text-dim dark:text-dim-dark">
-            This nickname stays in this browser and is tied to this wallet. Your
-            public address remains the account identity.
+            This nickname stays in this browser and is tied to this wallet. Your public
+            address remains the account identity.
           </p>
           <form
             onSubmit={(event) => {
@@ -618,7 +662,9 @@ export default function StatusPage() {
           <p
             aria-live="polite"
             className={`mt-3 text-sm ${
-              state === "error" ? "text-danger dark:text-danger-dark" : "text-success dark:text-success-dark"
+              state === "error"
+                ? "text-danger dark:text-danger-dark"
+                : "text-success dark:text-success-dark"
             }`}
           >
             {detail}
@@ -644,7 +690,10 @@ export default function StatusPage() {
           </p>
         )}
         {exportError && (
-          <p aria-live="polite" className="mt-3 text-sm text-danger dark:text-danger-dark">
+          <p
+            aria-live="polite"
+            className="mt-3 text-sm text-danger dark:text-danger-dark"
+          >
             {exportError}
           </p>
         )}
@@ -664,12 +713,12 @@ export default function StatusPage() {
             <dt className="text-dim dark:text-dim-dark">Persistence</dt>
             <dd
               className={`font-medium ${
-                storageHealth ? persistenceTone(storageHealth.persistence) : "text-dim dark:text-dim-dark"
+                storageHealth
+                  ? persistenceTone(storageHealth.persistence)
+                  : "text-dim dark:text-dim-dark"
               }`}
             >
-              {storageHealth
-                ? persistenceLabel(storageHealth.persistence)
-                : "Checking…"}
+              {storageHealth ? persistenceLabel(storageHealth.persistence) : "Checking…"}
             </dd>
           </div>
           <div className="flex flex-wrap justify-between gap-2">
@@ -751,6 +800,31 @@ export default function StatusPage() {
         </p>
       </Card>
 
+      <Card>
+        <CardTitle>Submitted transactions</CardTitle>
+        <p className="text-sm text-dim">
+          Pending payments tracked from this browser. Nyx checks Horizon by hash until the
+          result is final. Tracking is read-only and never resubmits a transaction.
+        </p>
+        {tracked.length === 0 ? (
+          <p className="mt-3 text-sm text-dim">
+            No tracked transactions on this network.
+          </p>
+        ) : (
+          <ul className="mt-3 divide-y divide-blush-200">
+            {tracked.map((entry) => (
+              <TrackedRow
+                key={entry.hash}
+                entry={entry}
+                copied={copiedHash === entry.hash}
+                onCopy={() => void copyHash(entry.hash)}
+                onDismiss={() => dismissTracked(entry.hash)}
+              />
+            ))}
+          </ul>
+        )}
+      </Card>
+
       <div className="text-center">
         <Link
           href="/"
@@ -760,5 +834,82 @@ export default function StatusPage() {
         </Link>
       </div>
     </div>
+  );
+}
+
+function TrackedRow({
+  entry,
+  copied,
+  onCopy,
+  onDismiss,
+}: {
+  entry: TrackedTransaction;
+  copied: boolean;
+  onCopy: () => void;
+  onDismiss: () => void;
+}) {
+  const amount = stroopsToAmount(BigInt(entry.amountStroops));
+  const asset = entry.assetCode === "native" ? "XLM" : entry.assetCode;
+  const failure =
+    entry.status === "failed" && entry.resultCodes
+      ? translateTxFailure(entry.resultCodes)
+      : null;
+
+  return (
+    <li className="flex flex-col gap-2 py-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium text-ink">
+          {amount} {asset} to {entry.destination.slice(0, 6)}…
+          {entry.destination.slice(-4)}
+        </span>
+        {entry.status === "pending" && <Badge tone="blush">pending</Badge>}
+        {entry.status === "success" && <Badge tone="success">confirmed</Badge>}
+        {entry.status === "failed" && <Badge tone="danger">failed</Badge>}
+        {entry.status === "unknown" && (
+          <Badge tone="neutral">unknown — check explorer</Badge>
+        )}
+      </div>
+      <p className="break-all font-mono text-xs text-dim">{entry.hash}</p>
+      {entry.status === "pending" && (
+        <p className="text-xs text-dim" aria-live="polite">
+          Waiting for the network to confirm this transaction. Poll attempts:{" "}
+          {entry.attempts}.
+        </p>
+      )}
+      {entry.status === "unknown" && (
+        <p className="text-xs text-dim">
+          Nyx did not find this hash within the tracking window. It is not assumed failed
+          — copy the hash and check the explorer.
+        </p>
+      )}
+      {failure && (
+        <div className="rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 text-xs text-danger">
+          <p>{failure.summary}</p>
+          <p className="mt-1 font-medium">Next step: {failure.nextStep}</p>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={onCopy}
+          className="text-xs font-medium text-blush-500 hover:text-blush-600"
+        >
+          {copied ? "Copied!" : "Copy hash"}
+        </button>
+        <ExternalLink
+          href={explorerTxUrl(entry.hash)}
+          className="text-xs font-medium text-blush-500 hover:text-blush-600"
+        >
+          View in explorer
+        </ExternalLink>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="text-xs font-medium text-dim hover:text-ink"
+        >
+          {entry.status === "pending" ? "Stop tracking" : "Dismiss"}
+        </button>
+      </div>
+    </li>
   );
 }

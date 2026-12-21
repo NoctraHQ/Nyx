@@ -25,6 +25,11 @@ import {
   type HistoryNote,
 } from "../lib/history-notes";
 import { friendlyErrorMessage } from "../lib/errors";
+import {
+  mergeTrackedIntoHistory,
+  retireReconciledTransactions,
+} from "../lib/stellar/tx-tracker";
+import { useTxTracker } from "./useTxTracker";
 import { formatHistoryReceipt } from "../lib/history/receipt";
 import {
   formatAbsoluteHistoryTime,
@@ -257,6 +262,7 @@ export function HistoryList({
   // Merged-while-viewing detection for this view (see lifecycle.ts).
   const [wasFunded, setWasFunded] = useState(false);
   const [entries, setEntries] = useState<HistoryOperationEntry[]>([]);
+  const { entries: tracked, refresh: refreshTracked } = useTxTracker();
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [loadingInitial, setLoadingInitial] = useState(false);
@@ -507,6 +513,13 @@ export function HistoryList({
         added = reconciled.addedCount;
         return reconciled.entries;
       });
+      if (
+        retireReconciledTransactions(
+          page.entries.map((e) => e.hash),
+          { network: stellarConfig.name, account: publicKey }
+        ).length > 0
+      )
+        refreshTracked();
       setAnnouncement(
         added > 0
           ? `Activity refreshed. ${added} new ${added === 1 ? "entry" : "entries"} added.`
@@ -521,7 +534,7 @@ export function HistoryList({
     } finally {
       if (id === refreshRequestId.current) setRefreshing(false);
     }
-  }, [publicKey, notFunded, refreshing, loadInitial, formatError]);
+  }, [publicKey, notFunded, refreshing, loadInitial, formatError, refreshTracked]);
 
   useEffect(() => {
     if (!notFunded && (reserve !== null || balances.length > 0)) {
@@ -700,7 +713,18 @@ export function HistoryList({
   );
 
   if (!publicKey) return null;
-  const rows = mergeHistoryRows(entries, anchorEntries);
+  const shownEntries: HistoryOperationEntry[] = mergeTrackedIntoHistory(
+    entries as HistoryEntry[],
+    tracked,
+    publicKey
+  ).map((entry) =>
+    "operationType" in entry
+      ? (entry as HistoryOperationEntry)
+      : { ...entry, operationType: "payment" }
+  );
+  // Anchor rows merge with the tracked/Horizon rows, never replacing them:
+  // tracked successes stay visible exactly once, anchor rows stay labelled.
+  const rows = mergeHistoryRows(shownEntries, anchorEntries);
   const groups = groupHistoryEntries(rows);
 
   const lifecycle = deriveAccountLifecycle({

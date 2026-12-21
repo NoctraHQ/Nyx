@@ -37,6 +37,12 @@ import {
   recordSecurityEvent,
   type SecurityEventDetail,
 } from "../lib/wallet/security-log";
+import {
+  clearWalletLockedAt,
+  loadWalletLockedAt,
+  recordWalletLockedAt,
+} from "../lib/wallet/storage";
+import { clearSendDraft, SEND_DRAFT_LOCK_GRACE_MS } from "../lib/stellar/draft";
 import { friendlyErrorMessage } from "../lib/errors";
 import {
   clearAccountLabel as clearStoredAccountLabel,
@@ -104,6 +110,9 @@ interface WalletContextValue {
   watcherNotice: string | null;
   /** Newly observed payment/account events, deduped, newest last. */
   liveEvents: WatcherEvent[];
+  /** True when a send draft was cleared because the wallet stayed locked past grace. */
+  draftLockExpired: boolean;
+  clearDraftLockExpired: () => void;
   /** Lock the session now; the gate routes to /unlock. */
   lock: () => void;
   /** Erase the stored wallet and lock. UI must confirm the backup first. */
@@ -140,6 +149,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const prevWalletStatusRef = useRef<WalletStatus | null>(null);
   const pendingLockDetailRef = useRef<SecurityEventDetail | null>(null);
   const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [draftLockExpired, setDraftLockExpired] = useState(false);
   // eslint-disable-next-line react-hooks/refs -- mirror of publicKey for use inside callbacks
   keyRef.current = publicKey;
 
@@ -250,6 +260,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     prevWalletStatusRef.current = next;
     setWalletStatus(next);
     if (next === "unlocked") {
+      const lockedAt = loadWalletLockedAt();
+      if (lockedAt !== null) {
+        clearWalletLockedAt();
+        if (Date.now() - lockedAt > SEND_DRAFT_LOCK_GRACE_MS) {
+          clearSendDraft();
+          setDraftLockExpired(true);
+        }
+      }
       const key = sessionPublicKey();
       if (key) {
         setPublicKey(key);
@@ -258,6 +276,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         void refresh(key);
       }
     } else {
+      if (prev === "unlocked" && next === "locked") {
+        recordWalletLockedAt();
+      }
       setPublicKey(null);
       setAccountLabelState(null);
       keyRef.current = null;
@@ -337,15 +358,23 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const clearDraftLockExpired = useCallback(() => {
+    setDraftLockExpired(false);
+  }, []);
+
   const lock = useCallback(() => {
     // Only label the lock "manual" when it will actually transition;
     // otherwise a stale label could misattribute a later auto-lock.
     if (isUnlocked()) pendingLockDetailRef.current = "manual";
+    recordWalletLockedAt();
     lockSession();
   }, []);
 
   const logout = useCallback(() => {
     const address = publicKey;
+    clearSendDraft();
+    clearWalletLockedAt();
+    setDraftLockExpired(false);
     logoutWallet();
     // Also cleared by the transition to "none" in syncFromSession;
     // repeated here so logout clears even if no transition fired.
@@ -397,6 +426,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       watcherState,
       watcherNotice,
       liveEvents,
+      draftLockExpired,
+      clearDraftLockExpired,
       lock,
       logout,
       refresh,
@@ -419,6 +450,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       watcherState,
       watcherNotice,
       liveEvents,
+      draftLockExpired,
+      clearDraftLockExpired,
       lock,
       logout,
       refresh,

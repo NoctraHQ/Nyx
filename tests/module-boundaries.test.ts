@@ -503,6 +503,51 @@ const ALLOWLIST: AllowEntry[] = [
     reason:
       "Mock unlock dynamically imports only WalletPasswordError (dynamic imports scan as *) so the unlock page's instanceof handling and accessible error summary are exercised.",
   },
+  {
+    rule: "wallet-internals",
+    file: "components/WalletProvider.tsx",
+    module: "lib/wallet/storage",
+    symbols: ["clearWalletLockedAt", "loadWalletLockedAt", "recordWalletLockedAt"],
+    kind: "seam",
+    reason:
+      "WalletProvider records/reads the non-secret wallet-locked timestamp (send-draft lock grace, #226) through storage.ts; no key material crosses this seam.",
+  },
+  {
+    rule: "stellar-no-wallet",
+    file: "lib/stellar/draft.ts",
+    module: "lib/wallet/storage",
+    symbols: ["getNonSecretStorage"],
+    kind: "existing-violation",
+    reason:
+      "Upstream #226: send drafts persist via the non-secret storage accessor only (no keys/session). Maintainer may move NonSecretStorage out of lib/wallet/ to retire this.",
+  },
+  {
+    rule: "wallet-internals",
+    file: "lib/stellar/draft.ts",
+    module: "lib/wallet/storage",
+    symbols: ["getNonSecretStorage"],
+    kind: "existing-violation",
+    reason:
+      "Upstream #226: send drafts persist via the non-secret storage accessor only (no keys/session). Maintainer may move NonSecretStorage out of lib/wallet/ to retire this.",
+  },
+  {
+    rule: "stellar-no-wallet",
+    file: "lib/stellar/tx-tracker.ts",
+    module: "lib/wallet/storage",
+    symbols: ["getNonSecretStorage"],
+    kind: "existing-violation",
+    reason:
+      "Upstream #223: tracked transactions persist via the non-secret storage accessor only (no keys/session). Maintainer may move NonSecretStorage out of lib/wallet/ to retire this.",
+  },
+  {
+    rule: "wallet-internals",
+    file: "lib/stellar/tx-tracker.ts",
+    module: "lib/wallet/storage",
+    symbols: ["getNonSecretStorage"],
+    kind: "existing-violation",
+    reason:
+      "Upstream #223: tracked transactions persist via the non-secret storage accessor only (no keys/session). Maintainer may move NonSecretStorage out of lib/wallet/ to retire this.",
+  },
 ];
 
 // ---------------------------------------------------------------------------

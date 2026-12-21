@@ -36,6 +36,16 @@ vi.mock("../lib/stellar/payments", () => ({
   SequenceConflictError: class SequenceConflictError extends Error {},
 }));
 
+// Review now verifies the destination account on Horizon (#226); keep the
+// real draft logic but stub that one network check.
+vi.mock("../lib/stellar/draft", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/stellar/draft")>();
+  return {
+    ...actual,
+    checkDestinationAccount: vi.fn(async () => ({ status: "exists" as const })),
+  };
+});
+
 function baseWallet() {
   return {
     publicKey: "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
@@ -77,6 +87,8 @@ function baseWallet() {
 let h: Harness;
 
 beforeEach(() => {
+  // Drafts persist in localStorage (#226); isolate tests from each other.
+  window.localStorage.clear();
   signAndSubmit.mockClear();
   refresh.mockClear();
   fetchBaseFee.mockReset();
