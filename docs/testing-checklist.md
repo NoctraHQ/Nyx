@@ -505,6 +505,7 @@ below is the live testnet check those fixtures cannot do.
       never changes lock/session state.
 - [ ] Lock the wallet with Large text set: unlock screen uses the large
       text and shows no wallet content beyond the stored account hint.
+
 ## 26. Payment receipt (issue #112)
 
 - [ ] Complete a testnet payment and verify the receipt matches the confirmed review values: destination, asset and issuer, amount, memo (when present), fee, network, hash, timestamp, and explorer link.

@@ -440,6 +440,7 @@ export function SendForm() {
     setTxHash(null);
     setReceipt(null);
     setCopiedReceipt(false);
+    setReceiptCopyFallback(null);
     setError(null);
     setStage("form");
   };
@@ -447,7 +448,12 @@ export function SendForm() {
   if (stage === "done" && txHash) {
     const r = receipt;
     const copyReceipt = async () => {
-      const text = buildPaymentReceiptText(r, txHash, explorerTxUrl(txHash), stellarConfig.name);
+      const text = buildPaymentReceiptText(
+        r,
+        txHash,
+        explorerTxUrl(txHash),
+        stellarConfig.name
+      );
       try {
         await navigator.clipboard.writeText(text);
         setCopiedReceipt(true);
@@ -478,7 +484,7 @@ export function SendForm() {
           </div>
           <div className="flex justify-between gap-4">
             <dt className="text-dim">Asset</dt>
-            <dd className="text-ink">
+            <dd className="break-all text-right text-ink">
               {r?.assetCode === "native" ? "XLM" : r?.assetCode}
               {r?.assetIssuer ? ` (${r.assetIssuer})` : ""}
             </dd>
@@ -529,8 +535,17 @@ export function SendForm() {
         </div>
         {receiptCopyFallback && (
           <div className="mt-3 space-y-2" role="alert">
-            <p className="text-sm text-danger">Clipboard access failed. Select and copy the receipt text below.</p>
-            <textarea aria-label="Payment receipt text to copy manually" readOnly value={receiptCopyFallback} className="w-full rounded-lg border border-blush-200 bg-white p-2 text-xs text-ink" rows={8} onFocus={(event) => event.currentTarget.select()} />
+            <p className="text-sm text-danger">
+              Clipboard access failed. Select and copy the receipt text below.
+            </p>
+            <textarea
+              aria-label="Payment receipt text to copy manually"
+              readOnly
+              value={receiptCopyFallback}
+              className="w-full rounded-lg border border-blush-200 bg-white p-2 text-xs text-ink"
+              rows={8}
+              onFocus={(event) => event.currentTarget.select()}
+            />
           </div>
         )}
         <p className="mt-3 text-xs text-dim">

@@ -16,7 +16,7 @@ export function buildPaymentReceiptText(
   explorerUrl: string,
   fallbackNetwork: string
 ): string {
-  const assetCode = receipt?.assetCode === "native" ? "XLM" : receipt?.assetCode ?? "";
+  const assetCode = receipt?.assetCode === "native" ? "XLM" : (receipt?.assetCode ?? "");
   const lines = [
     "Nyx payment receipt",
     `Network: ${receipt?.network ?? fallbackNetwork}`,
