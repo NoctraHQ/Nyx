@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button } from "../../components/ui/Button";
 import { Card, CardTitle } from "../../components/ui/Card";
+import { PasswordInput } from "../../components/ui/PasswordInput";
 import { Input } from "../../components/ui/Input";
+import { useSensitiveField } from "../../components/useSensitiveField";
 import { useWallet } from "../../components/WalletProvider";
 import { INACTIVITY_TIMEOUT_MS } from "../../lib/wallet/session";
 import {
@@ -40,6 +42,11 @@ export default function UnlockPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const clearSensitive = useCallback(() => {
+    setPassword("");
+  }, []);
+  useSensitiveField(clearSensitive);
 
   // Read the stored wallet's identity (never its key material) on mount.
   useEffect(() => {
@@ -128,9 +135,8 @@ export default function UnlockPage() {
         </p>
       )}
       <div className="mt-4 flex flex-col gap-4">
-        <Input
+        <PasswordInput
           label="Password"
-          type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="current-password"

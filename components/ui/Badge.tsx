@@ -9,7 +9,7 @@ export function Badge({
   tone?: "blush" | "success" | "danger" | "neutral";
 }) {
   const tones = {
-    blush: "bg-blush-100 text-blush-600",
+    blush: "bg-blush-100 text-blush-700",
     success: "bg-success/10 text-success",
     danger: "bg-danger/10 text-danger",
     neutral: "bg-blush-100 text-dim",

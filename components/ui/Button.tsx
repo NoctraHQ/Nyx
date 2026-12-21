@@ -8,8 +8,8 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANTS: Record<NonNullable<ButtonProps["variant"]>, string> = {
   primary:
-    "bg-blush-500 text-white hover:bg-blush-600 disabled:bg-blush-200 disabled:text-dim",
-  secondary: "bg-blush-100 text-blush-600 hover:bg-blush-200 disabled:opacity-50",
+    "bg-blush-600 text-white hover:bg-blush-700 disabled:bg-blush-200 disabled:text-dim",
+  secondary: "bg-blush-100 text-blush-700 hover:bg-blush-200 disabled:opacity-50",
   danger: "bg-danger text-white hover:opacity-90 disabled:opacity-50",
   ghost: "bg-transparent text-dim hover:text-ink hover:bg-blush-100",
 };

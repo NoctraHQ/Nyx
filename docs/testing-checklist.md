@@ -1,11 +1,18 @@
 # Manual testing checklist (testnet)
 
+For reproducible account states and explorer checks, see the
+[testnet QA data cookbook](qa-cookbook.md). Recipe links are included below;
+cases requiring controlled fixtures are called out in the cookbook.
+
 A walkthrough to run against Stellar testnet before each release. You need a
 browser with the Nyx dev server running (`npm run dev`) — no extensions.
 Nyx is self-custody: it creates its own keys, encrypts them with a password
 you choose, and signs locally.
 
 ## 1. Create a wallet and fund it
+
+Data: [unfunded account](qa-cookbook.md#recipe-1-unfunded-account) and
+[Friendbot-funded account](qa-cookbook.md#recipe-2-friendbot-funded-account).
 
 - [ ] Open the dashboard with no wallet stored → you are redirected to
       **/create**.
@@ -14,7 +21,9 @@ you choose, and signs locally.
 - [ ] The **Continue** button stays disabled until "I've saved my secret
       key" is ticked. Save the key somewhere safe for step 9.
 - [ ] Choose a password: short (<12 char) input is rejected; the strength
-      meter responds; mismatched confirmation blocks the button.
+      meter responds with a label and actionable suggestions (e.g. `"Password123!"`
+      is rated Weak, while a long passphrase is rated Strong); mismatched
+      confirmation blocks the button.
 - [ ] **Create wallet** shows "Encrypting your wallet…" for a second or
       two, then lands on the dashboard with the address in the header.
 - [ ] The dashboard shows the unfunded empty state with a
@@ -36,12 +45,19 @@ you choose, and signs locally.
       stored account's short address.
 - [ ] Wrong password → generic "Could not unlock this wallet with that
       password." message; no detail about why.
+- [ ] Password fields on `/create` and `/unlock`: **Show/Hide** toggle
+      reveals and masks input without submitting; keyboard focus moving between
+      the password field and toggle keeps it revealed, but leaving the whole
+      component hides it. The field auto-hides after the timeout, disables
+      mobile autocapitalization/autocorrect/spellcheck, and announces Caps Lock.
 - [ ] Correct password → back on the dashboard, balances reload.
 - [ ] Reload the page (F5) → routed to /unlock again (the key is
       memory-only).
 - [ ] Leave the tab idle for 5+ minutes → auto-lock routes to /unlock.
 
 ## 3. Send XLM between two accounts
+
+Data: [funded accounts and multi-page payments](qa-cookbook.md#recipe-6-multi-page-payment-history).
 
 - [ ] Open a second browser profile (or log out and import a second key —
       see step 9) and fund it too.
@@ -69,6 +85,10 @@ you choose, and signs locally.
 
 ## 5. Add a trustline and a custom asset
 
+Data: [custom-asset trustline](qa-cookbook.md#recipe-3-custom-asset-trustline-with-a-balance),
+[trustline-blocked payment](qa-cookbook.md#recipe-4-trustline-blocked-payment),
+and [failed payment](qa-cookbook.md#recipe-5-failed-payment).
+
 - [ ] Trustlines page → add a code like `TEST` with an issuer you control
       (create a throwaway asset account with Nyx in another profile +
       Friendbot and issue to it, or use a known test asset issuer).
@@ -91,6 +111,8 @@ you choose, and signs locally.
       received row in green.
 
 ## 7. History and pagination
+
+Data: [multi-page payment history](qa-cookbook.md#recipe-6-multi-page-payment-history).
 
 - [ ] With >20 payments, **Load more** appends older rows without
       duplicates and eventually stops.
@@ -170,6 +192,21 @@ Known gap pinned by the suite: `isValidAmount` has no upper bound, so
 amounts above int64-max stroops pass validation and only fail inside the
 SDK operation builder. Proposed for maintainer review.
 
+
+## 13. Sensitive-field clearing
+
+- [ ] On **/unlock**, enter a password and switch to another tab; returning
+      shows an empty password field. Repeat with a page hide/navigation.
+- [ ] On **/create** import flow, enter a secret key and password, then hide
+      the tab; both sensitive inputs are cleared when the page is restored.
+- [ ] On the new-wallet backup step, hide the tab; the one-time secret key
+      is removed and the page returns to the wallet setup choice screen
+      (never a blank backup step). A new key must be generated to continue.
+- [ ] Initial wallet-status hydration from `checking` to `locked` does
+      not clear browser/password-manager autofill. A later real transition
+      from `unlocked` to `locked`, or wallet logout, clears sensitive state.
+- [ ] Clearing sensitive values does not submit a form or erase unrelated
+      UI state.
 ## 13. StreamPay companion (read-only stream viewer)
 
 Requires a deployment configured with `NEXT_PUBLIC_STREAMPAY_CONTRACT_ID`
@@ -346,6 +383,8 @@ the orderbook mid-price; the UI displays Horizon's amounts verbatim.
 
 ## 20. Balance breakdown (issue #52)
 
+Data: [reserve figures and trustline reserve](qa-cookbook.md#reserve-figures-used-below).
+
 Automated: `tests/reserves.test.ts` (subentry mixes, liabilities,
 exactly-at-minimum, sponsorship, base-reserve change, clamping).
 
@@ -515,3 +554,67 @@ below is the live testnet check those fixtures cannot do.
 - [ ] Confirm corrupted storage and old over-limit templates are ignored safely.
 - [ ] Confirm storage quota failures show a user-visible error.
 - [ ] Delete a saved template and verify it is removed from local storage.
+## 26. Dashboard accessibility audit (WCAG 2.2 AA, issue #75 / backlog #14)
+
+Scope: dashboard screen (`app/page.tsx`, `app/layout.tsx`, `app/globals.css`,
+`Header`, `BalanceList`, `HistoryList`, `HistoryDetail`, `NetworkBanner`,
+`WalletGate`, `Button`, `Badge`). Routes outside the dashboard remain a
+separate follow-up audit.
+
+### Audit method
+
+- Static semantic, ARIA, heading, landmark, and keyboard-interaction review
+  across all dashboard components.
+- Relative luminance contrast calculations (WCAG 2.2 §1.4.3, normal text ≥
+  4.5:1) against the blush palette in `tailwind.config.ts`.
+- Reflow/target-size inspection at 320px/360px and 200% zoom, plus
+  reduced-motion and forced-colors media query verification.
+- Note on automated tooling: no automated checker (`axe-core` / `vitest-axe`)
+  was added because adding a new dependency requires maintainer approval first.
+
+### Measured contrast ratios (before → after)
+
+| Token / pairing                                                                               | Before               | After     | AA (4.5:1) |
+| --------------------------------------------------------------------------------------------- | -------------------- | --------- | ---------- |
+| Primary button (`white` on `blush-500` → `blush-600` `#C24B5B`)                               | 3.55:1 (fail)        | 4.60:1    | Pass       |
+| Secondary button & blush badge (`blush-600` → `blush-700` `#A63B49` on `blush-100` `#FBE9EC`) | 3.91:1 (fail)        | 5.24:1    | Pass       |
+| Inline links/actions on white (`blush-500` → `blush-700` `#A63B49` on `#FFFFFF`)              | 3.55:1 (fail)        | 6.15:1    | Pass       |
+| Received amount & success badge (`#3E8E63` → `#2E744F` on `#FFFFFF`)                          | 4.10:1 (fail)        | 5.56:1    | Pass       |
+| `dim` (`#7A6568`) on `#FFFFFF` / `blush-50` / `blush-100`                                     | 5.65 / 5.45 / 4.84:1 | unchanged | Pass       |
+| `ink` (`#2B1F21`) on `#FFFFFF` / `blush-50` / `blush-100`                                     | >13:1                | unchanged | Pass       |
+| `danger` (`#B3261E`) on `#FFFFFF`                                                             | 6.25:1               | unchanged | Pass       |
+
+### Remediations landed
+
+- Added a keyboard-accessible **Skip to main content** link (`app/layout.tsx`)
+  targeting `#main-content`.
+- Added a screen-reader `<h1>Wallet dashboard</h1>` in `app/page.tsx` so the
+  dashboard heading hierarchy is `h1 → h2 → h3`.
+- Added distinct `aria-label`s to desktop (`Primary navigation`) and mobile
+  (`Mobile navigation`) `<nav>` landmarks and `aria-current="page"` on active
+  tabs in `Header.tsx`; named `NetworkBanner` as `role="region"`.
+- Added non-color text badges (`Received`, `Sent`, `Failed`, `Self`,
+  `Indirect`) to every history row so meaning never relies on colour alone.
+- Added `role="status" aria-live="polite"` announcements for dashboard refresh,
+  copy actions, and pagination; `role="alert"` for error banners.
+- Added `@media (prefers-reduced-motion: reduce)` and
+  `@media (forced-colors: active)` rules in `app/globals.css`.
+
+### Known issues / follow-ups
+
+- Full-app accessibility audit beyond the dashboard (`/send`, `/receive`,
+  `/trustlines`, `/swap`, `/contracts`, `/anchors`) is tracked separately.
+- Automated `axe-core` / Playwright accessibility regression checks should be
+  proposed in an issue for maintainer dependency approval.
+
+### Manual verification checklist
+
+- [ ] Press Tab from the top of the page → **Skip to main content** becomes
+      visible and moves focus to `<main>` when activated.
+- [ ] Tab through Header, NetworkBanner, BalanceList, Refresh, HistoryList
+      (Details, Copy receipt, Load more / Retry) → logical order, always-visible
+      focus ring, no keyboard traps.
+- [ ] Screen reader (VoiceOver / NVDA) announces balances, direction badges,
+      copy/refresh outcomes, and error alerts.
+- [ ] Resize to 320px / 200% zoom → no horizontal overflow, controls remain
+      reachable and ≥44px tall.

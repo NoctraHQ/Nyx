@@ -36,6 +36,7 @@ in [docs/adr/README.md](adr/README.md); new ones start from the
 │   payments.ts   send-tx building, history paging   │
 │   trustlines.ts changeTrust building               │
 │   streampay.ts  read-only StreamPay stream viewer  │
+│   receive-request.ts  receive requests w/ amount lock + expiry  │
 │   federation.ts SEP-0002 name*domain resolution    │
 │   validation.ts input checks, exact decimals       │
 ├────────────────────────────────────────────────────┤
@@ -43,6 +44,24 @@ in [docs/adr/README.md](adr/README.md); new ones start from the
 │ @stellar/stellar-sdk (Web Crypto for keystore)     │
 └────────────────────────────────────────────────────┘
 ```
+
+## Repository & contribution boundary map
+
+Routes in `app/` are thin shells over feature components in `components/` and
+pure logic in `lib/`. Before opening a PR, check whether a path is a **Safe
+contribution zone** or **Maintainer-only** (consistent with
+[ADR 0001](adr/0001-self-custody-keys.md), [docs/security.md](security.md),
+and [docs/wave.md](wave.md)):
+
+| Area                                  | Key paths                                                                                                                                                                  | Responsibility                                                                       | Contribution policy                                                                           |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| **App routes**                        | `app/page.tsx`, `/create`, `/unlock`, `/send`, `/receive`, `/trustlines`, `/streams`, `/market`, `/swap`, `/contracts`, `/anchors`, `/status`                              | Thin Next.js page shells & layout (`app/layout.tsx`, `app/globals.css`)              | Safe for UI/a11y/read-only work (keep `/create`, `/unlock`, and signing confirmations intact) |
+| **Feature & UI components**           | `components/BalanceList.tsx`, `HistoryList.tsx`, `HistoryDetail.tsx`, `Header.tsx`, `NetworkBanner.tsx`, `components/ui/*`                                                 | Presentation, accessibility, blush design tokens                                     | Safe contribution zone (no direct Horizon/crypto calls)                                       |
+| **Read-only Stellar & history logic** | `lib/stellar/history.ts`, `account.ts`, `reserves.ts`, `lifecycle.ts`, `orderbook.ts`, `paths.ts`, `streampay.ts`, `asset-search.ts`, `asset-metadata.ts`, `lib/history/*` | Pure TypeScript Horizon/RPC reads, decoding, formatting, pagination                  | Safe contribution zone (unit tests required)                                                  |
+| **Tests & docs**                      | `tests/**`, `docs/**`, `README.md`, `CONTRIBUTING.md`                                                                                                                      | Vitest unit/component suites, ADRs, checklists, onboarding                           | Safe contribution zone (tests for maintainer-only modules are also welcome)                   |
+| **Keystore, session & signing**       | `lib/wallet/keystore.ts`, `session.ts`, `storage.ts`, `wallet.ts`                                                                                                          | Key generation, AES-256-GCM/PBKDF2 encryption, in-memory key, auto-lock, XDR signing | **Maintainer-only** (ADR 0001)                                                                |
+| **Transaction builders**              | `lib/stellar/payments.ts` (tx building/submit), `lib/stellar/trustlines.ts`                                                                                                | Unsigned XDR construction and Horizon submission                                     | **Maintainer-only** (unit tests welcome)                                                      |
+| **Dependencies, build, deploy & CSP** | `package.json`, `package-lock.json`, `next.config.mjs`, `netlify.toml`, `.github/workflows/**`                                                                             | Pinned dependency graph, Content-Security-Policy headers, CI/CD                      | **Maintainer-only** (propose dependency additions in an issue first)                          |
 
 ## Data flow (send, as the representative case)
 
@@ -157,6 +176,35 @@ Configuration is deploy-time and testnet-only:
 panel explains it is not configured; Nyx never guesses a contract id) and
 `NEXT_PUBLIC_STREAMPAY_APP_URL` enables the claim deep-link. On mainnet the
 panel stays disabled until maintainers decide otherwise.
+
+## ADR — Receive requests are asset-specific with amount lock and expiry
+
+_Listed in the [ADR index](adr/README.md). This record predates the ADR
+process and stays inline here._
+
+- **Status:** accepted (issue #41)
+- **Date:** 2026-12-20
+
+### Context
+
+A receive request lets a receiver share a single copyable string that
+locks the asset, an optional exact amount, an optional memo, and an
+expiry. Payers can use it to know exactly what to send, and the receiver
+can match incoming payments against it.
+
+### Decision
+
+- The contract lives in `lib/stellar/receive-request.ts`, a UI-free module
+  with `encodeRequest` / `decodeRequest` / `isExpired` /
+  `remainingSeconds` / `classifyMatchingPayment`.
+- Encoding is a Nyx-specific pipe-separated payload (`nyx|r|...`).
+- Amounts are compared in BigInt stroops, never floats.
+- Matching classifies payments as exact / partial / over / wrong-asset /
+  wrong-memo / unknown-payment.
+- Expiry uses the wall clock; `isExpired` is true once the clock reaches
+  `expiresAt`.
+- UI lives at `/receive-request` (`components/ReceiveRequestCard.tsx`),
+  including a read-only payment watcher that never signs or submits.
 
 ### How a maintainer would build claiming (not built here)
 
@@ -316,6 +364,90 @@ maintainer-only.
 Users get trustworthy, expiring quotes and an honest explanation of
 slippage today; the signing surface does not grow until a maintainer
 implements the steps above.
+
+## ADR — Fee estimator with BigInt stroop display (issue #39)
+
+- **Status:** accepted (Wave 13, issue #39)
+- **Date:** 2026-12-18
+
+### Context
+
+Stellar fees are tiny until congestion makes the base fee surge; Nyx users
+currently get no context for what a payment will cost or why it might stall.
+A read-only estimator using Horizon fee stats gives honest expectations and
+prepares a clean interface for maintainers to wire into building later.
+
+### Decision
+
+Ship a **UI-free** fee module at `lib/stellar/fees.ts` that fetches Horizon
+`fee_stats`, parses percentiles (p10–p99, mode, last ledger base fee) as
+BigInt stroops, and derives three labelled tiers (economy/standard/priority).
+The module handles stale data, fetch failure, and absurd values by falling
+back to a clearly-labelled base-fee display. The send review area shows the
+selected tier's fee in stroops and XLM (exact 7-decimal formatting, no floats),
+along with ledger capacity/congestion context and a data-freshness timestamp.
+
+### Interface for maintainers
+
+The estimator exposes a single public function `getFeeTiers()` that returns:
+
+- **tiers**: An array of three `FeeTier` objects, each with:
+  - `label`: "economy" \| "standard" \| "priority"
+  - `stroops`: `bigint` — the fee in stroops (1 XLM = 10_000_000 stroops)
+  - `xlm`: `string` — exact 7-decimal formatting with no floats
+  - `percentile`: `number` — the percentile this tier derives from (10, 50, or 99)
+
+- **fresh**: `boolean` — true if the data is fresher than the stale threshold (5 minutes)
+- **stale**: `boolean` — true if the data is older than the stale threshold
+- **freshness**: `string` — human-readable age, e.g. "42s ago" or "stale"
+- **error**: `string | null` — error message when the fetch failed entirely
+
+**Tier derivation logic** (deterministic from fee stats):
+
+- `economy` = max(p10, effectiveBase) — lowest reasonable fee
+- `standard` = max(p50, p25, effectiveBase) — typical fee
+- `priority` = max(p99, mode, effectiveBase) — high congestion fee
+
+Where `effectiveBase` is the last-ledger base fee if reasonable, or a
+conservative sentinel (1000 stroops) when the fetched values are zero
+or non-numeric.
+
+- When p50 ≫ base fee (surge), the tiers are visibly different.
+- When p50 ≈ base fee (flat network), the tiers collapse gracefully — they
+  remain distinct labels but show similar values.
+
+### Failure behaviour
+
+- **Fetch failure** (network timeout, Horizon down): all three tiers fall back to
+  a sentinel of 1000 stroops (labelled "base fee (estimated)"), `fresh: false`,
+  `stale: false`, `freshness: "fetch failed"`, and `error` set to the Horizon
+  error message. The UI should display this as a clearly-labelled base fee.
+- **Stale data** (older than 5 minutes): tiers are still derived but
+  `stale: true` is flagged so the UI can show a warning banner beside the
+  fee display.
+- **Absurd values** (zero, overflow, non-numeric in percentiles): those tiers
+  collapse to the base fee sentinel with a clear label; other tiers may still
+  use valid percentile values.
+
+### How a maintainer would pass the chosen fee into transaction building
+
+1. On the review screen, the UI shows the three tiers and the user selects
+   one (e.g. via radio buttons or a dropdown with labels "Economy", "Standard",
+   "Priority").
+2. The maintainer passes the chosen tier's `stroops` value to
+   `payments.buildSendTransaction()` via the `baseFee` parameter.
+3. The builder uses `baseFee ?? BASE_FEE` as the transaction fee, so if the
+   maintainer passes `undefined`, the protocol base fee is used as fallback.
+4. `estimateFeeXlm(operations, baseFeeStroops)` can be used to display the
+   estimated XLM cost for the selected tier.
+
+### Failure modes handled by the estimator (not the builder)
+
+- If `getFeeTiers()` returns `error` set, the UI shows the fallback base-fee
+  display and does not attempt to build the transaction with an invalid fee.
+- If `stale` is true, the UI shows a warning that the fee data may be outdated.
+- The builder itself still validates the fee against the network (rejected
+  with `tx_insufficient_fee` if the fee was too low at submission time).
 
 ## Balance breakdown and minimum-balance math (#52)
 

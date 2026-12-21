@@ -141,7 +141,7 @@ function historyFixture(accountId: string, cursor: string | null) {
     // Older page behind "Load more": no next link, so pagination stops.
     return {
       _links: {
-        self: { href: `https://${HORIZON_HOST}/accounts/${accountId}/payments` },
+        self: { href: `https://${HORIZON_HOST}/accounts/${accountId}/operations` },
       },
       _embedded: {
         records: [
@@ -163,9 +163,9 @@ function historyFixture(accountId: string, cursor: string | null) {
   }
   return {
     _links: {
-      self: { href: `https://${HORIZON_HOST}/accounts/${accountId}/payments` },
+      self: { href: `https://${HORIZON_HOST}/accounts/${accountId}/operations` },
       next: {
-        href: `https://${HORIZON_HOST}/accounts/${accountId}/payments?cursor=e2e-page-2&limit=20&order=desc`,
+        href: `https://${HORIZON_HOST}/accounts/${accountId}/operations?cursor=e2e-page-2&limit=20&order=desc`,
       },
     },
     _embedded: {
@@ -478,12 +478,12 @@ export async function mockHorizon(
       return;
     }
 
-    // GET /accounts/{id}/payments?limit=20&order=desc[&cursor=...]
+    // GET /accounts/{id}/operations?limit=20&order=desc[&cursor=...] (history.ts)
     if (
       method === "GET" &&
       segments.length === 3 &&
       segments[0] === "accounts" &&
-      segments[2] === "payments"
+      segments[2] === "operations"
     ) {
       if (history === "empty") {
         await fulfillJson(route, 200, {
