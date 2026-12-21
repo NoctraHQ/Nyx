@@ -46,6 +46,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Account unit tests** (#82): offline mocked-Horizon suite pinning
   `lib/stellar/account.ts` behaviour, including known malformed-payload
   gaps documented as executable pins.
+- **Anchor registry, SEP-10 hardening, typed SEP-6 client, and memo byte
+  counter** (#55, #56, #59, #157): the allowlist is validated at startup
+  (bad entries disabled with a visible reason), each anchor's
+  `stellar.toml` is merged as advertising only — capabilities are the
+  intersection of allowlist and toml, SEP-38 labelled draft/indicative —
+  and the directory shows loading/empty/per-anchor error states. SEP-10
+  challenges are confirmed with the anchor domain and purpose before
+  signing, far-future timebounds are refused, expired challenges are
+  re-fetched once, and tokens are memory-only, expiry-honoured, and
+  dropped on lock. The SEP-6 client types `/info`, `/deposit`,
+  `/withdraw`, and `/transactions`, maps every documented error shape to
+  a handled result, and validates anchor payment instructions before
+  they can be acted on (never auto-sent). The send form memo field shows
+  a live `n/28 bytes` UTF-8 counter.
 
 - **Live incoming-payment watcher** (`lib/stellar/watcher.ts`): read-only
   cursor-based Horizon polling with persisted cursor, dedupe by transaction

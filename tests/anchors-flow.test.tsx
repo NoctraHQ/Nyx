@@ -138,6 +138,11 @@ function maybeButton(text: string): HTMLButtonElement | undefined {
   return buttons().find((el) => el.textContent?.trim() === text);
 }
 
+async function clickConfirmIfPresent() {
+  const confirm = buttons().find((b) => b.textContent?.trim() === "Confirm and sign");
+  if (confirm) await click(confirm);
+}
+
 async function click(el: HTMLElement) {
   await act(async () => {
     el.click();
@@ -611,7 +616,7 @@ describe("AnchorFlow UI", () => {
     const { storage } = await renderFlow();
     expect(container.textContent).toContain("Stellar Test Anchor (practice)");
     expect(container.textContent).toContain("Testnet preview");
-    expect(container.textContent).toContain("SEP-38 quotes (draft)");
+    expect(container.textContent).toContain("SEP-38 quotes (draft — indicative only)");
     expect(container.querySelector('nav[aria-label="Anchor flow steps"]')).not.toBeNull();
     expect(container.textContent).toMatch(/trustline for USDC/i);
     const link = Array.from(container.querySelectorAll("a")).find(
@@ -655,6 +660,7 @@ describe("AnchorFlow UI", () => {
     expect(calls.some((c) => c.includes("/sep38/quote"))).toBe(true);
 
     await click(buttonByText("Start deposit via Stellar Test Anchor (practice)"));
+    await clickConfirmIfPresent();
     expect(container.textContent).toContain("You are leaving Nyx");
     expect(container.textContent).toContain("tx-happy");
     expect(storage.map.size).toBe(1);
@@ -699,6 +705,7 @@ describe("AnchorFlow UI", () => {
     await renderFlow({ deps });
     await click(buttonByText("API (SEP-6)"));
     await click(buttonByText("Start deposit via Stellar Test Anchor (practice)"));
+    await clickConfirmIfPresent();
     expect(container.textContent).toContain(
       "Transfer submitted to Stellar Test Anchor (practice)"
     );
@@ -797,6 +804,7 @@ describe("AnchorFlow UI", () => {
     const { fetchFn } = makeFetch({ failStartOnce: true, startId: "tx-retry" });
     await renderFlow({ deps: baseDeps(fetchFn, storage) });
     await click(buttonByText("Start deposit via Stellar Test Anchor (practice)"));
+    await clickConfirmIfPresent();
     const alert = container.querySelector('[role="alert"]');
     expect(alert?.textContent).toMatch(/temporarily down/i);
     // Back on the details step, nothing was saved.
@@ -805,6 +813,7 @@ describe("AnchorFlow UI", () => {
 
     // Retry succeeds and creates exactly one session.
     await click(buttonByText("Start deposit via Stellar Test Anchor (practice)"));
+    await clickConfirmIfPresent();
     expect(container.textContent).toContain("You are leaving Nyx");
     expect(container.textContent).toContain("tx-retry");
     expect(loadPendingRecords([ANCHOR], storage, NOW_MS)).toHaveLength(1);
@@ -817,6 +826,7 @@ describe("AnchorFlow UI", () => {
     await setInput("anchor-amount", "0");
     await setInput("anchor-memo", "x".repeat(29));
     await click(buttonByText("Start deposit via Stellar Test Anchor (practice)"));
+    await clickConfirmIfPresent();
 
     const summary = container.querySelector('[role="alert"]');
     expect(summary?.textContent).toContain("Fix these before continuing");
@@ -836,6 +846,7 @@ describe("AnchorFlow UI", () => {
     const deps = baseDeps(fetchFn, storage);
     await renderFlow({ deps });
     await click(buttonByText("Start deposit via Stellar Test Anchor (practice)"));
+    await clickConfirmIfPresent();
     expect(container.textContent).toContain("tx-orig");
 
     hoisted.wallet = { ...hoisted.wallet, publicKey: OTHER };

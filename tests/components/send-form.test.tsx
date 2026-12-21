@@ -136,6 +136,36 @@ describe("SendForm", () => {
     expect(h.byRole("alert").some((a) => a.textContent?.includes("28 bytes"))).toBe(true);
   });
 
+  it("memo counter counts UTF-8 bytes live against the 28-byte limit", async () => {
+    await h.render(<SendForm />);
+    const memo = h.byLabel("Memo");
+    const counter = h.container.querySelector("#send-memo-counter");
+    if (!counter) throw new Error("memo byte counter was not rendered");
+
+    // Neutral when empty, associated with the field, and not a live
+    // region (it must not announce every keystroke).
+    expect(counter.textContent).toBe("0/28 bytes");
+    expect(memo.getAttribute("aria-describedby")).toContain("send-memo-counter");
+    expect(counter.getAttribute("aria-live")).toBeNull();
+    expect(counter.getAttribute("role")).toBeNull();
+
+    // Bytes, not characters: 7 four-byte emoji = exactly 28 bytes.
+    await typeInto(memo, "🌑".repeat(7));
+    expect(counter.textContent).toBe("28/28 bytes");
+
+    // One more emoji jumps to 32 bytes and says so in text, not colour alone.
+    await typeInto(memo, "🌑".repeat(8));
+    expect(counter.textContent).toBe("32/28 bytes — over the limit");
+
+    // 14 two-byte accented characters also land exactly on the limit.
+    await typeInto(memo, "\u00e9".repeat(14));
+    expect(counter.textContent).toBe("28/28 bytes");
+
+    // Clearing returns to the neutral count.
+    await typeInto(memo, "");
+    expect(counter.textContent).toBe("0/28 bytes");
+  });
+
   it("valid input reviews, then confirm submits exactly once", async () => {
     await h.render(<SendForm />);
     await typeInto(h.byLabel("Destination address"), VALID_DESTINATION);

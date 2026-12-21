@@ -114,7 +114,8 @@ export type AnchorEndpointField =
   | "TRANSFER_SERVER"
   | "TRANSFER_SERVER_SEP0024"
   | "WEB_AUTH_ENDPOINT"
-  | "ANCHOR_QUOTE_SERVER";
+  | "ANCHOR_QUOTE_SERVER"
+  | "KYC_SERVER";
 
 /**
  * Something the caller must surface before trusting the document. Today
@@ -147,6 +148,8 @@ export interface AnchorToml {
   webAuthEndpoint?: string;
   /** SEP-38 quote server base URL. Quotes are indicative only (draft). */
   anchorQuoteServer?: string;
+  /** SEP-12 KYC server base URL; presence advertises identity checks. */
+  kycServer?: string;
   /** SEP-10 server signing key (valid Stellar account). */
   signingKey?: string;
   currencies: readonly AnchorTomlCurrency[];
@@ -939,12 +942,17 @@ function validateEndpoint(
 const ENDPOINT_FIELDS: readonly {
   field: AnchorEndpointField;
   property:
-    "transferServer" | "transferServerSep24" | "webAuthEndpoint" | "anchorQuoteServer";
+    | "transferServer"
+    | "transferServerSep24"
+    | "webAuthEndpoint"
+    | "anchorQuoteServer"
+    | "kycServer";
 }[] = [
   { field: "TRANSFER_SERVER", property: "transferServer" },
   { field: "TRANSFER_SERVER_SEP0024", property: "transferServerSep24" },
   { field: "WEB_AUTH_ENDPOINT", property: "webAuthEndpoint" },
   { field: "ANCHOR_QUOTE_SERVER", property: "anchorQuoteServer" },
+  { field: "KYC_SERVER", property: "kycServer" },
 ];
 
 /**

@@ -1,23 +1,60 @@
 import {
   ANCHOR_ALLOWLIST,
   anchorsForNetwork,
+  validateAnchorConfig,
   type AnchorAsset,
   type AnchorConfig,
   type AnchorDirection,
   type PendingAnchorRecord,
 } from "./sep24";
+import { Networks } from "@stellar/stellar-sdk";
+
+import { fetchAnchorToml, type AnchorToml } from "./toml";
 import { UNLIMITED_LIMIT } from "../stellar/trustlines";
 import type { Balance, ReserveInfo } from "../stellar/account";
 import { compareAmounts, subtractAmounts } from "../stellar/validation";
 
 /**
- * Neutral anchor registry and flow helpers (issue #61).
+ * Neutral anchor registry and flow helpers (issues #55, #61).
  *
- * Derives what each allowlisted anchor can do from its reviewed config —
- * never from user input or a runtime stellar.toml — and keeps the flow's
- * pre-checks, duplicate-start guard, and screen-reader announcement
- * throttling as pure functions so they can be tested directly.
+ * The reviewed allowlist is the trust root. A runtime stellar.toml (see
+ * `./toml`) is advertising only: {@link capabilityMatrix} intersects what
+ * the toml claims with what the allowlist already permits, so a stale or
+ * compromised toml can remove capabilities but never add an endpoint, a
+ * signing key, or an asset. Allowlist entries are validated at startup
+ * ({@link validateAllowlist}); a bad entry is disabled with a visible
+ * reason instead of crashing the wallet. The flow's pre-checks,
+ * duplicate-start guard, and announcement throttling stay pure functions
+ * so they can be tested directly.
  */
+
+/** True when `raw` is a well-formed https URL (no credentials). */
+function isHttpsEndpoint(raw: string | undefined): boolean {
+  if (!raw) return false;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * True when the toml-advertised endpoint is on the same origin as the
+ * allowlisted endpoint. A toml that moves an endpoint to another origin
+ * drops the capability rather than redirecting Nyx somewhere unreviewed.
+ */
+function tomlEndpointMatches(
+  advertised: string | undefined,
+  allowlisted: string | undefined
+): boolean {
+  if (!advertised || !allowlisted) return false;
+  try {
+    return new URL(advertised).origin === new URL(allowlisted).origin;
+  } catch {
+    return false;
+  }
+}
 
 /** Minimum spendable XLM kept for network fees before a flow is warned. */
 export const ANCHOR_FLOW_MIN_FEE_XLM = "0.01";
@@ -235,3 +272,229 @@ export const ANCHOR_FLOW_STEPS = [
   "Open anchor / submit",
   "Track status",
 ] as const;
+
+/* ------------------------------------------------------------------ */
+/* Allowlist validation + capability matrix + directory (issue #55)    */
+/* ------------------------------------------------------------------ */
+
+/** One allowlist entry after startup validation. */
+export interface AnchorValidation {
+  anchor: AnchorConfig;
+  /** False when the entry must not be offered for a flow. */
+  enabled: boolean;
+  /** Human-readable reasons the entry is disabled; empty when enabled. */
+  reasons: string[];
+}
+
+/**
+ * Validate the allowlist for `network`. Duplicate ids, non-https
+ * endpoints, wrong-network pins, and structurally invalid entries are
+ * disabled with a reason — never thrown — so one bad entry cannot crash
+ * the wallet or hide the healthy anchors. Order is preserved here;
+ * {@link loadAnchorDirectory} applies the neutral display ordering.
+ *
+ * Note: validation cannot detect a lookalike domain that is otherwise
+ * well-formed. Allowlist edits are maintainer-reviewed for exactly that
+ * reason; this check only enforces shape, uniqueness, and network.
+ */
+export function validateAllowlist(
+  anchors: readonly AnchorConfig[],
+  network: "testnet" | "mainnet"
+): AnchorValidation[] {
+  const seen = new Set<string>();
+  return anchors.map((anchor) => {
+    const reasons: string[] = [];
+    if (seen.has(anchor.id)) {
+      reasons.push(`Duplicate anchor id "${anchor.id}" in the allowlist.`);
+    }
+    seen.add(anchor.id);
+    if (anchor.network !== undefined && anchor.network !== network) {
+      reasons.push(
+        `Allowlisted for ${anchor.network} only; this wallet is on ${network}.`
+      );
+    }
+    try {
+      validateAnchorConfig(anchor);
+    } catch (e) {
+      reasons.push(e instanceof Error ? e.message : "The allowlist entry is not valid.");
+    }
+    if (anchor.sep6TransferServer && !isHttpsEndpoint(anchor.sep6TransferServer)) {
+      reasons.push("The SEP-6 server must be an https URL.");
+    }
+    if (anchor.quoteServer && !isHttpsEndpoint(anchor.quoteServer)) {
+      reasons.push("The SEP-38 quote server must be an https URL.");
+    }
+    if (anchor.assets.length === 0) {
+      reasons.push("No assets are allowlisted for this anchor.");
+    }
+    return { anchor, enabled: reasons.length === 0, reasons };
+  });
+}
+
+/** Per-asset capability, traced to allowlist + toml data. */
+export interface AssetCapability {
+  code: string;
+  issuer?: string;
+  deposit: boolean;
+  withdraw: boolean;
+  /**
+   * Whether identity checks are advertised for this anchor. `true` when
+   * the toml advertises a KYC_SERVER; `"unknown"` otherwise — absence of
+   * a KYC server does not prove no checks happen (SEP-24 anchors run
+   * them hosted), so Nyx never claims `false` from silence.
+   */
+  kycRequired: boolean | "unknown";
+  /** SEP-1 currency status when the toml advertised one. */
+  status?: string;
+}
+
+export interface CapabilityMatrix {
+  sep6: boolean;
+  sep24: boolean;
+  /** SEP-38 is a draft standard; quotes are indicative only, everywhere. */
+  sep38: { available: boolean; draft: true; indicativeOnly: true };
+  assets: AssetCapability[];
+  /** True when the toml advertises a SEP-12 KYC_SERVER. */
+  kycAdvertised: boolean;
+  /** True when a toml was merged in; false = allowlist data only. */
+  tomlVerified: boolean;
+}
+
+function sameAsset(
+  a: { code: string; issuer?: string },
+  b: { code: string; issuer?: string }
+): boolean {
+  return a.code === b.code && (a.issuer ?? undefined) === (b.issuer ?? undefined);
+}
+
+/**
+ * Derive what an anchor can do. Without a toml this reflects the reviewed
+ * allowlist alone. With a toml, every capability must be claimed by BOTH:
+ * an endpoint the toml moved to another origin, or an asset the toml no
+ * longer lists (or lists as `dead`), drops out — stale capabilities must
+ * not start a flow. Nothing the toml adds beyond the allowlist appears.
+ */
+export function capabilityMatrix(
+  anchor: AnchorConfig,
+  toml?: AnchorToml
+): CapabilityMatrix {
+  const sep24 = toml
+    ? Boolean(anchor.transferServerSep24) &&
+      tomlEndpointMatches(toml.transferServerSep24, anchor.transferServerSep24)
+    : Boolean(anchor.transferServerSep24);
+  const sep6 = toml
+    ? Boolean(anchor.sep6TransferServer) &&
+      tomlEndpointMatches(toml.transferServer, anchor.sep6TransferServer)
+    : Boolean(anchor.sep6TransferServer);
+  const sep38Available = toml
+    ? Boolean(anchor.quoteServer) &&
+      tomlEndpointMatches(toml.anchorQuoteServer, anchor.quoteServer)
+    : Boolean(anchor.quoteServer);
+  const kycAdvertised = Boolean(toml?.kycServer);
+  const anyFlow = sep6 || sep24;
+
+  const assets: AssetCapability[] = anchor.assets.map((asset) => {
+    const listed = toml?.currencies.find((c) => sameAsset(c, asset));
+    const stillListed = !toml || Boolean(listed);
+    const live = listed?.status !== "dead";
+    const usable = anyFlow && stillListed && live;
+    return {
+      code: asset.code,
+      issuer: asset.issuer,
+      deposit: usable,
+      withdraw: usable,
+      kycRequired: kycAdvertised ? true : "unknown",
+      status: listed?.status,
+    };
+  });
+
+  return {
+    sep6,
+    sep24,
+    sep38: { available: sep38Available, draft: true, indicativeOnly: true },
+    assets,
+    kycAdvertised,
+    tomlVerified: Boolean(toml),
+  };
+}
+
+/** One directory row: validation, capabilities, and toml load state. */
+export interface AnchorDirectoryRow {
+  anchor: AnchorConfig;
+  enabled: boolean;
+  /** Why the anchor is disabled/unavailable, when it is. */
+  reasons: string[];
+  matrix: CapabilityMatrix;
+  tomlState: "loaded" | "unavailable" | "not-fetched";
+}
+
+export interface LoadDirectoryDeps {
+  fetchFn?: typeof fetch;
+  signal?: AbortSignal;
+  /** Set false to skip toml fetches (allowlist-only directory). */
+  fetchToml?: boolean;
+}
+
+/**
+ * Build the anchor directory for `network`: validate the allowlist, then
+ * merge each enabled anchor's stellar.toml. Anchors degrade individually —
+ * an unreachable toml marks that row `unavailable` with a reason while
+ * the others load — and the result is ordered neutrally by name, then id
+ * (no ranking, no endorsement, no paid placement).
+ */
+export async function loadAnchorDirectory(
+  network: "testnet" | "mainnet",
+  anchors: readonly AnchorConfig[] = ANCHOR_ALLOWLIST,
+  deps: LoadDirectoryDeps = {}
+): Promise<AnchorDirectoryRow[]> {
+  const validations = validateAllowlist(anchors, network);
+  const rows = await Promise.all(
+    validations.map(async (validation): Promise<AnchorDirectoryRow> => {
+      const { anchor } = validation;
+      if (!validation.enabled || deps.fetchToml === false) {
+        return {
+          anchor,
+          enabled: validation.enabled,
+          reasons: validation.reasons,
+          matrix: capabilityMatrix(anchor),
+          tomlState: "not-fetched",
+        };
+      }
+      const result = await fetchAnchorToml(
+        { homeDomain: anchor.homeDomain },
+        {
+          fetchFn: deps.fetchFn,
+          signal: deps.signal,
+          // The reviewed registry allowlist is the membership list for
+          // discovery: only enabled entries may be fetched.
+          allowlist: validations
+            .filter((v) => v.enabled)
+            .map((v) => ({ homeDomain: v.anchor.homeDomain })),
+          networkPassphrase: network === "mainnet" ? Networks.PUBLIC : Networks.TESTNET,
+        }
+      );
+      if (result.ok) {
+        return {
+          anchor,
+          enabled: true,
+          reasons: [],
+          matrix: capabilityMatrix(anchor, result.toml),
+          tomlState: "loaded",
+        };
+      }
+      return {
+        anchor,
+        enabled: true,
+        reasons: [
+          "Could not load this anchor's stellar.toml, so its capabilities are shown from the reviewed allowlist only and are not re-verified.",
+        ],
+        matrix: capabilityMatrix(anchor),
+        tomlState: "unavailable",
+      };
+    })
+  );
+  return rows.sort(
+    (a, b) =>
+      a.anchor.name.localeCompare(b.anchor.name) || a.anchor.id.localeCompare(b.anchor.id)
+  );
+}

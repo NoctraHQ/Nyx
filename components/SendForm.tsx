@@ -24,6 +24,8 @@ import {
   isValidAddress,
   isValidAmount,
   isValidMemo,
+  MAX_MEMO_BYTES,
+  memoByteLength,
   isAmountWithinBalance,
   percentageOfSpendable,
   spendableAfterFee,
@@ -502,6 +504,15 @@ export function SendForm() {
   // underneath and comes back if the destination stops being federated.
   const federationMemo = resolution?.memo;
   const effectiveMemo = federationMemo ?? memo;
+  // Live UTF-8 byte count for the memo counter (#157), measured with the
+  // same helper submit validation uses so the two never disagree. Counts
+  // the effective memo, so a federation-locked memo shows its count too.
+  const memoBytes = memoByteLength(effectiveMemo);
+  const memoOverLimit = memoBytes > MAX_MEMO_BYTES;
+  // Approaching the limit: within one 4-byte emoji of it. There is no
+  // warning token, so this state is emphasis (ink + semibold) rather
+  // than a colour; over the limit is danger plus a textual cue.
+  const memoNearLimit = !memoOverLimit && memoBytes >= MAX_MEMO_BYTES - 4;
   const paymentDestination = resolution?.accountId ?? trimmedDestination;
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
@@ -1738,29 +1749,53 @@ export function SendForm() {
             )
           )}
         </div>
-        <Input
-          id="send-memo"
-          label={federationMemo ? "Memo (required by federation)" : "Memo (optional)"}
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          placeholder="Up to 28 bytes"
-          value={effectiveMemo}
-          onChange={(e) => {
-            setMemo(e.target.value);
-            setFieldErrors((errs) => ({ ...errs, memo: "" }));
-            setNeedsRevalidation(false);
-            setRevalidationReady(true);
-          }}
-          error={fieldErrors.memo}
-          disabled={Boolean(federationMemo)}
-          hint={
-            federationMemo && resolution
-              ? `Set by ${resolution.domain} and locked while this destination stands — sending without it could lose the funds.`
-              : "Optional. At most 28 bytes; it is public on the ledger."
-          }
-        />
+        <div>
+          <Input
+            id="send-memo"
+            label={federationMemo ? "Memo (required by federation)" : "Memo (optional)"}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="Up to 28 bytes"
+            value={effectiveMemo}
+            onChange={(e) => {
+              setMemo(e.target.value);
+              setFieldErrors((errs) => ({ ...errs, memo: "" }));
+              setNeedsRevalidation(false);
+              setRevalidationReady(true);
+            }}
+            error={fieldErrors.memo}
+            disabled={Boolean(federationMemo)}
+            aria-describedby="send-memo-counter"
+            hint={
+              federationMemo && resolution
+                ? `Set by ${resolution.domain} and locked while this destination stands — sending without it could lose the funds.`
+                : "Optional. At most 28 bytes; it is public on the ledger."
+            }
+          />
+          {/* Live byte counter (#157). Always rendered (neutral 0/28 when
+              empty) with a reserved line height and tabular, fixed-width
+              count, so typing never shifts the layout. Associated via
+              aria-describedby above; deliberately no live region, so it
+              does not announce every keystroke. The n/28 text itself —
+              plus "over the limit" past 28 — carries the state, never
+              colour alone. */}
+          <p
+            id="send-memo-counter"
+            className={`mt-1 min-h-4 text-right text-xs tabular-nums ${
+              memoOverLimit
+                ? "font-semibold text-danger dark:text-danger-dark"
+                : memoNearLimit
+                  ? "font-semibold text-ink dark:text-ink-dark"
+                  : "text-dim dark:text-dim-dark"
+            }`}
+          >
+            <span className="inline-block min-w-[2ch] text-right">{memoBytes}</span>
+            {`/${MAX_MEMO_BYTES} bytes`}
+            {memoOverLimit ? " — over the limit" : ""}
+          </p>
+        </div>
         {guidance.message && (
           <p
             role="status"

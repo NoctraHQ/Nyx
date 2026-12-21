@@ -167,14 +167,24 @@ export function isValidIssuer(issuer: string): boolean {
 }
 
 /**
+ * Length of memo text in UTF-8 bytes — the unit the 28-byte Stellar
+ * limit (`MAX_MEMO_BYTES`) is measured in. Emoji and accented characters
+ * count for more than one byte, so this is not `memo.length`. Shared by
+ * `isValidMemo` and the send form's live byte counter so the two can
+ * never disagree.
+ */
+export function memoByteLength(memo: string): number {
+  return new TextEncoder().encode(memo).length;
+}
+
+/**
  * Check memo text: at most 28 UTF-8 bytes. An empty memo is allowed
  * (callers omit the memo in that case).
  *
  * @throws never; returns false for invalid input.
  */
 export function isValidMemo(memo: string): boolean {
-  const byteLength = new TextEncoder().encode(memo).length;
-  return byteLength <= MAX_MEMO_BYTES;
+  return memoByteLength(memo) <= MAX_MEMO_BYTES;
 }
 
 /** Format check only: positive decimal with at most 7 decimal places. */
