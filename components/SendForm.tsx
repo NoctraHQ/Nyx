@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { Card, CardTitle } from "./ui/Card";
 import { Button } from "./ui/Button";
@@ -146,6 +153,7 @@ export function SendForm() {
     signAndSubmit,
     friendlyError,
     refresh,
+    watchOnly,
   } = useWallet();
 
   const { prefs: assetPrefs } = useAssetPreferences(publicKey);
@@ -189,7 +197,10 @@ export function SendForm() {
   const [receiptCopyFallback, setReceiptCopyFallback] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const errorSummaryRef = useRef<HTMLDivElement>(null);
-  const setAmount = (value: string) => { setSelectedPercentage(null); setManualAmount(value); };
+  const setAmount = (value: string) => {
+    setSelectedPercentage(null);
+    setManualAmount(value);
+  };
   const [phase, setPhase] = useState<SendFlowPhase>("editing");
   const phaseRef = useRef<SendFlowPhase>("editing");
   // eslint-disable-next-line react-hooks/refs -- synchronous mirror for guarded transitions
@@ -419,9 +430,7 @@ export function SendForm() {
     basisPoints,
     label: `${basisPoints / 100}%`,
     calculatedAmount:
-      isNativeAsset && !reserve
-        ? null
-        : percentageOfSpendable(spendable, basisPoints),
+      isNativeAsset && !reserve ? null : percentageOfSpendable(spendable, basisPoints),
   }));
   const maxAmount =
     isNativeAsset && !reserve
@@ -987,7 +996,24 @@ export function SendForm() {
     dispatchPhase({ type: "RESET" });
   };
 
-  const discardDraft = () => { reset(); };
+  const discardDraft = () => {
+    reset();
+  };
+
+  if (watchOnly) {
+    return (
+      <Card className="mx-auto max-w-md">
+        <CardTitle>Send on {stellarConfig.name}</CardTitle>
+        <p role="status" className="text-sm text-dim dark:text-dim-dark">
+          Watch-only account — switch to an account you hold the key for to send.
+        </p>
+        <p className="mt-2 text-xs text-dim dark:text-dim-dark">
+          This account is being watched for balances and activity only. Sending requires
+          the secret key, which is not stored for this account.
+        </p>
+      </Card>
+    );
+  }
 
   if (phase === "confirmed" && txHash) {
     const r = receipt;
@@ -1010,7 +1036,9 @@ export function SendForm() {
     return (
       <Card className="mx-auto max-w-md">
         <CardTitle>Payment sent</CardTitle>
-        <p className="text-sm text-success dark:text-success-dark">The network accepted your transaction.</p>
+        <p className="text-sm text-success dark:text-success-dark">
+          The network accepted your transaction.
+        </p>
         <dl className="mt-3 space-y-2 text-sm">
           <div className="flex justify-between gap-4">
             <dt className="text-dim">Network</dt>
@@ -1161,7 +1189,9 @@ export function SendForm() {
                 ? `${feeXlm} XLM (${feeFreshness?.stale ? "stale" : "live"})`
                 : "unknown"}
               {feeXlm && feeStroops && (
-                <span className="block text-xs text-dim dark:text-dim-dark">{feeStroops} stroops</span>
+                <span className="block text-xs text-dim dark:text-dim-dark">
+                  {feeStroops} stroops
+                </span>
               )}
               {feeFreshness && (
                 <span className="block text-xs text-dim dark:text-dim-dark">
@@ -1181,7 +1211,11 @@ export function SendForm() {
             {guidance.message}
           </p>
         )}
-        {error && <p role="alert" className="mt-3 text-sm text-danger dark:text-danger-dark">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-3 text-sm text-danger dark:text-danger-dark">
+            {error}
+          </p>
+        )}
         <div className="mt-5 flex gap-3">
           <Button
             variant="secondary"
@@ -1190,7 +1224,10 @@ export function SendForm() {
           >
             Back
           </Button>
-          <Button onClick={() => void confirmSend()} disabled={phase === "submitting" || submissionBlocked}>
+          <Button
+            onClick={() => void confirmSend()}
+            disabled={phase === "submitting" || submissionBlocked}
+          >
             {phase === "submitting"
               ? "Signing and submitting…"
               : `Confirm and send on ${stellarConfig.name}`}
@@ -1229,36 +1266,36 @@ export function SendForm() {
             .filter(([, message]) => Boolean(message))
             .map(([field, message]) => ({ fieldId: `send-${field}`, message }))}
         />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        {hasAnyInput && (
-          <Button variant="ghost" onClick={discardDraft}>
-            Discard draft
-          </Button>
-        )}
-      </div>
-
-      {draftNotice && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm ${
-            draftNotice.tone === "restored"
-              ? "border-blush-300 bg-blush-100 text-ink"
-              : draftNotice.tone === "warning"
-                ? "border-danger/30 bg-danger/5 text-danger"
-                : "border-blush-200 bg-blush-50 text-dim"
-          }`}
-        >
-          <span>{draftNotice.text}</span>
-          <button
-            type="button"
-            onClick={() => setDraftNotice(null)}
-            className="text-xs font-medium text-blush-600 hover:text-blush-700"
-          >
-            Dismiss
-          </button>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          {hasAnyInput && (
+            <Button variant="ghost" onClick={discardDraft}>
+              Discard draft
+            </Button>
+          )}
         </div>
-      )}
+
+        {draftNotice && (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm ${
+              draftNotice.tone === "restored"
+                ? "border-blush-300 bg-blush-100 text-ink"
+                : draftNotice.tone === "warning"
+                  ? "border-danger/30 bg-danger/5 text-danger"
+                  : "border-blush-200 bg-blush-50 text-dim"
+            }`}
+          >
+            <span>{draftNotice.text}</span>
+            <button
+              type="button"
+              onClick={() => setDraftNotice(null)}
+              className="text-xs font-medium text-blush-600 hover:text-blush-700"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         <Input
           id="send-destination"
@@ -1307,27 +1344,33 @@ export function SendForm() {
         <div className="flex flex-wrap items-center gap-2">
           {contacts.length > 0 && (
             <>
-            <label htmlFor="send-saved-contact" className="sr-only">Saved contacts</label>
-            <select
-              id="send-saved-contact"
-              aria-label="Saved contacts"
-              value={selectedContact?.id ?? ""}
-              onChange={(e) => {
-                const contact = contacts.find((c) => c.id === e.target.value);
-                if (contact) pickContact(contact);
-              }}
-              className="rounded-xl border border-blush-200 bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-blush-400"
-            >
-              <option value="">Pick a saved contact</option>
-              {contacts.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nickname}
-                </option>
-              ))}
-            </select>
+              <label htmlFor="send-saved-contact" className="sr-only">
+                Saved contacts
+              </label>
+              <select
+                id="send-saved-contact"
+                aria-label="Saved contacts"
+                value={selectedContact?.id ?? ""}
+                onChange={(e) => {
+                  const contact = contacts.find((c) => c.id === e.target.value);
+                  if (contact) pickContact(contact);
+                }}
+                className="rounded-xl border border-blush-200 bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-blush-400"
+              >
+                <option value="">Pick a saved contact</option>
+                {contacts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nickname}
+                  </option>
+                ))}
+              </select>
             </>
           )}
-          <Button type="button" variant="secondary" onClick={() => setShowAddressBook((open) => !open)}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setShowAddressBook((open) => !open)}
+          >
             {showAddressBook ? "Close address book" : "Address book"}
           </Button>
           {scannerSupported === true && (
@@ -1389,12 +1432,16 @@ export function SendForm() {
             <dl className="mt-2 space-y-1 text-sm">
               <div className="flex justify-between gap-4">
                 <dt className="text-dim dark:text-dim-dark">Domain</dt>
-                <dd className="font-medium text-ink dark:text-ink-dark">{federation.resolution.domain}</dd>
+                <dd className="font-medium text-ink dark:text-ink-dark">
+                  {federation.resolution.domain}
+                </dd>
               </div>
               {federation.resolution.memo && (
                 <div className="flex justify-between gap-4">
                   <dt className="text-dim dark:text-dim-dark">Required memo</dt>
-                  <dd className="text-ink dark:text-ink-dark">{federation.resolution.memo}</dd>
+                  <dd className="text-ink dark:text-ink-dark">
+                    {federation.resolution.memo}
+                  </dd>
                 </div>
               )}
             </dl>
@@ -1403,7 +1450,10 @@ export function SendForm() {
               points. Check the domain spelling and the full account id against who you
               mean to pay — a lookalike domain resolves to someone else&apos;s account.
             </p>
-            <label htmlFor="send-federation-confirmed" className="mt-3 flex items-start gap-2 text-sm text-ink dark:text-ink-dark">
+            <label
+              htmlFor="send-federation-confirmed"
+              className="mt-3 flex items-start gap-2 text-sm text-ink dark:text-ink-dark"
+            >
               <input
                 id="send-federation-confirmed"
                 type="checkbox"
@@ -1425,7 +1475,10 @@ export function SendForm() {
           </div>
         )}
         <div className="flex flex-col gap-1">
-          <label htmlFor="send-asset" className="text-sm font-medium text-ink dark:text-ink-dark">
+          <label
+            htmlFor="send-asset"
+            className="text-sm font-medium text-ink dark:text-ink-dark"
+          >
             Asset
           </label>
           <select
@@ -1476,7 +1529,10 @@ export function SendForm() {
         />
         {!federationMemo && (
           <div className="space-y-2">
-            <label htmlFor="memo-template" className="text-sm font-medium text-ink dark:text-ink-dark">
+            <label
+              htmlFor="memo-template"
+              className="text-sm font-medium text-ink dark:text-ink-dark"
+            >
               Saved memo templates · local only
             </label>
             <div className="flex gap-2">
@@ -1522,7 +1578,9 @@ export function SendForm() {
               </Button>
             </div>
             <div className="flex gap-2">
-              <label htmlFor="send-template-name" className="sr-only">Template name</label>
+              <label htmlFor="send-template-name" className="sr-only">
+                Template name
+              </label>
               <input
                 id="send-template-name"
                 aria-label="Template name"

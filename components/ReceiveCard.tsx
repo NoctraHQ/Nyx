@@ -21,8 +21,16 @@ import { ESTIMATED_BASE_RESERVE_STROOPS } from "../lib/stellar/reserves";
  * on white. Only Stellar-network assets should ever be sent to this address.
  */
 export function ReceiveCard() {
-  const { publicKey, accountLabel, notFunded, balances, reserve, refresh, status } =
-    useWallet();
+  const {
+    publicKey,
+    accountLabel,
+    notFunded,
+    balances,
+    reserve,
+    refresh,
+    status,
+    watchOnly,
+  } = useWallet();
   const { snapshot } = useConnectivity();
   const [copied, setCopied] = useState(false);
   // Merged-while-viewing detection for this view (see lifecycle.ts).
@@ -65,13 +73,25 @@ export function ReceiveCard() {
   return (
     <Card className="mx-auto max-w-md text-center">
       <CardTitle>Receive on {stellarConfig.name}</CardTitle>
+      {watchOnly && (
+        <p
+          role="status"
+          className="mb-2 text-xs font-medium text-blush-700 dark:text-blush-300"
+        >
+          Watch-only account — receiving works, but this account cannot send.
+        </p>
+      )}
       {showLifecycle && (
         <div
           className="mb-4 rounded-xl border border-blush-200 bg-blush-50 dark:border-blush-800 dark:bg-blush-900 px-4 py-3 text-left"
           role={lifecycle.state === "merged-closed" ? "alert" : "status"}
         >
-          <p className="text-sm font-medium text-ink dark:text-ink-dark">{lifecycle.headline}</p>
-          <p className="mt-1 text-sm text-dim dark:text-dim-dark">{lifecycle.description}</p>
+          <p className="text-sm font-medium text-ink dark:text-ink-dark">
+            {lifecycle.headline}
+          </p>
+          <p className="mt-1 text-sm text-dim dark:text-dim-dark">
+            {lifecycle.description}
+          </p>
           <p className="mt-1 text-sm text-dim dark:text-dim-dark">{lifecycle.action}</p>
           {lifecycle.minimumStartingBalance && (
             <p className="mt-2 text-xs text-dim dark:text-dim-dark">
@@ -111,9 +131,11 @@ export function ReceiveCard() {
         />
       </div>
       {accountLabel && (
-        <p className="mb-1 text-sm font-semibold text-ink dark:text-ink-dark">{accountLabel}</p>
+        <p className="mb-1 text-sm font-semibold text-ink dark:text-ink-dark">
+          {accountLabel}
+        </p>
       )}
-            <AddressFingerprint address={publicKey} className="mt-4 text-left" />
+      <AddressFingerprint address={publicKey} className="mt-4 text-left" />
       <div className="mt-4 flex justify-center gap-3">
         <Button variant="secondary" onClick={() => void copy()}>
           {copied ? "Copied!" : "Copy address"}

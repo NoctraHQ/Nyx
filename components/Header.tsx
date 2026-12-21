@@ -11,7 +11,20 @@ import { AddressFingerprint } from "./AddressFingerprint";
 import { ThemeToggle } from "./ThemeToggle";
 import { stellarConfig } from "../lib/stellar/config";
 import { RpcHealthBadge } from "./RpcHealthBadge";
-import { clearBackupVerification, loadBackupVerification } from "../lib/backup-verification";
+import {
+  clearBackupVerification,
+  loadBackupVerification,
+} from "../lib/backup-verification";
+import { loadWatchOnlyEntries } from "../lib/wallet/storage";
+
+function watchOnlyCount(): number {
+  if (typeof window === "undefined") return 0;
+  try {
+    return loadWatchOnlyEntries().length;
+  } catch {
+    return 0;
+  }
+}
 
 const TABS = [
   { href: "/", label: "Dashboard" },
@@ -35,7 +48,8 @@ const TABS = [
 export function Header() {
   const pathname = usePathname();
   const router = useRouter();
-  const { publicKey, accountLabel, walletStatus, lock, logout, watcherState } = useWallet();
+  const { publicKey, accountLabel, walletStatus, lock, logout, watcherState, watchOnly } =
+    useWallet();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [lastWalletStatus, setLastWalletStatus] = useState(walletStatus);
@@ -113,8 +127,23 @@ export function Header() {
           <ThemeToggle />
           <RpcHealthBadge />
           {watcherState && (
-            <span className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-700 dark:bg-blush-800 dark:text-blush-300" role="status">
-              {watcherState === "live" ? "Live" : watcherState === "reconnecting" ? "Reconnecting" : "Offline"}
+            <span
+              className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-700 dark:bg-blush-800 dark:text-blush-300"
+              role="status"
+            >
+              {watcherState === "live"
+                ? "Live"
+                : watcherState === "reconnecting"
+                  ? "Reconnecting"
+                  : "Offline"}
+            </span>
+          )}
+          {watchOnlyCount() > 0 && (
+            <span
+              className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-700 dark:bg-blush-800 dark:text-blush-300"
+              role="status"
+            >
+              {watchOnlyCount()} watched
             </span>
           )}
           <span className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-700 dark:bg-blush-800 dark:text-blush-300">
@@ -135,11 +164,19 @@ export function Header() {
                   {accountLabel}
                 </span>
               )}
-                            <AddressFingerprint
+              <AddressFingerprint
                 address={publicKey}
                 compact
                 className="max-w-[10rem] text-dim dark:text-dim-dark"
               />
+              {watchOnly && (
+                <span
+                  className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-700 dark:bg-blush-800 dark:text-blush-300"
+                  role="status"
+                >
+                  Watch-only
+                </span>
+              )}
               <Button variant="ghost" onClick={lock}>
                 Lock
               </Button>
@@ -162,10 +199,16 @@ export function Header() {
         labelledBy="logout-dialog-title"
         describedBy="logout-dialog-summary"
       >
-        <h2 id="logout-dialog-title" className="text-base font-semibold text-ink dark:text-ink-dark">
+        <h2
+          id="logout-dialog-title"
+          className="text-base font-semibold text-ink dark:text-ink-dark"
+        >
           Log out and delete this wallet?
         </h2>
-        <div id="logout-dialog-summary" className="mt-2 space-y-2 text-sm text-ink dark:text-ink-dark">
+        <div
+          id="logout-dialog-summary"
+          className="mt-2 space-y-2 text-sm text-ink dark:text-ink-dark"
+        >
           <p>
             Account{" "}
             <span className="font-mono text-xs">

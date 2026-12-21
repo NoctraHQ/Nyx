@@ -14,6 +14,12 @@ import {
   hasKeystore,
   loadKeystore,
   saveKeystore,
+  addWatchOnlyEntry,
+  removeWatchOnlyEntry,
+  loadWatchOnlyEntries,
+  isWatchOnlyPublicKey,
+  clearWatchOnlyEntries,
+  WatchOnlyError,
 } from "../lib/wallet/storage";
 
 // Low iteration count keeps the suite fast; the iteration count is stored in
@@ -459,5 +465,91 @@ describe("error distinctness", () => {
     expect(new KeystoreCorruptedError().message).not.toBe(
       new StorageUnavailableError().message
     );
+  });
+});
+
+describe("watch-only entries", () => {
+  const WATCH_KEY = "nyx.watchonly.v1";
+
+  it("loads empty list when nothing stored", () => {
+    expect(loadWatchOnlyEntries()).toEqual([]);
+  });
+
+  it("adds an entry", () => {
+    const pk = publicKey;
+    const entry = addWatchOnlyEntry({ publicKey: pk });
+    expect(entry.publicKey).toBe(pk);
+    expect(loadWatchOnlyEntries()).toHaveLength(1);
+  });
+
+  it("rejects invalid public key", () => {
+    expect(() => addWatchOnlyEntry({ publicKey: "invalid" })).toThrow(WatchOnlyError);
+  });
+
+  it("rejects duplicate public key", () => {
+    const pk = publicKey;
+    addWatchOnlyEntry({ publicKey: pk });
+    expect(() => addWatchOnlyEntry({ publicKey: pk })).toThrow(WatchOnlyError);
+  });
+
+  it("rejects key already in owned wallet", () => {
+    const pk = publicKey;
+    expect(() => addWatchOnlyEntry({ publicKey: pk }, { ownedPublicKey: pk })).toThrow(
+      WatchOnlyError
+    );
+  });
+
+  it("removes an entry", () => {
+    const pk = publicKey;
+    addWatchOnlyEntry({ publicKey: pk });
+    expect(removeWatchOnlyEntry(pk)).toBe(true);
+    expect(loadWatchOnlyEntries()).toHaveLength(0);
+  });
+
+  it("returns false when removing non-existent entry", () => {
+    expect(removeWatchOnlyEntry(publicKey)).toBe(false);
+  });
+
+  it("isWatchOnlyPublicKey checks presence", () => {
+    const pk = publicKey;
+    expect(isWatchOnlyPublicKey(pk)).toBe(false);
+    addWatchOnlyEntry({ publicKey: pk });
+    expect(isWatchOnlyPublicKey(pk)).toBe(true);
+  });
+
+  it("clears all entries", () => {
+    const pk = publicKey;
+    addWatchOnlyEntry({ publicKey: pk });
+    clearWatchOnlyEntries();
+    expect(loadWatchOnlyEntries()).toHaveLength(0);
+  });
+
+  it("stores custom label", () => {
+    const pk = publicKey;
+    addWatchOnlyEntry({ publicKey: pk, label: "My Watch" });
+    expect(loadWatchOnlyEntries()[0].label).toBe("My Watch");
+  });
+
+  it("stores default label when omitted", () => {
+    const pk = publicKey;
+    addWatchOnlyEntry({ publicKey: pk });
+    expect(loadWatchOnlyEntries()[0].label).toBe("Watched account");
+  });
+
+  it("does not affect keystore", () => {
+    const pk = publicKey;
+    addWatchOnlyEntry({ publicKey: pk });
+    expect(backend.map.get(WATCH_KEY)).toContain(pk);
+    expect(backend.map.has(KEYSTORE_STORAGE_KEY)).toBe(false);
+  });
+
+  it("survives reload (round-trip through storage)", () => {
+    const pk = publicKey;
+    addWatchOnlyEntry({ publicKey: pk, label: "Reload test" });
+    const entries = loadWatchOnlyEntries();
+    expect(entries).toHaveLength(1);
+    expect(entries[0].publicKey).toBe(pk);
+    expect(entries[0].label).toBe("Reload test");
+    expect(entries[0].addedAt).toBeTruthy();
   });
 });

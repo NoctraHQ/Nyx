@@ -46,7 +46,11 @@ import {
   type StorageEntry,
 } from "../../lib/data/local-data";
 import { BackupVerification } from "../../components/BackupVerification";
-import { loadBackupVerification, saveBackupVerification } from "../../lib/backup-verification";
+import { WatchOnlyManager } from "../../components/WatchOnlyManager";
+import {
+  loadBackupVerification,
+  saveBackupVerification,
+} from "../../lib/backup-verification";
 
 /**
  * Build/network transparency page.
@@ -62,7 +66,11 @@ const BUILD_COMMIT = process.env.NEXT_PUBLIC_COMMIT_SHA ?? "local";
 type CheckState = "idle" | "checking" | "ok" | "error";
 
 function persistenceTone(p: StorageHealth["persistence"]): string {
-  return p === "persisted" ? "text-success dark:text-success-dark" : p === "denied" ? "text-danger dark:text-danger-dark" : "text-dim dark:text-dim-dark";
+  return p === "persisted"
+    ? "text-success dark:text-success-dark"
+    : p === "denied"
+      ? "text-danger dark:text-danger-dark"
+      : "text-dim dark:text-dim-dark";
 }
 function persistenceLabel(p: StorageHealth["persistence"]): string {
   return {
@@ -172,13 +180,17 @@ function LocalDataPanel() {
                     )}
                   </p>
                 ) : entry.purpose ? (
-                  <p className="mt-0.5 text-xs text-dim dark:text-dim-dark">{entry.purpose}</p>
+                  <p className="mt-0.5 text-xs text-dim dark:text-dim-dark">
+                    {entry.purpose}
+                  </p>
                 ) : (
                   <p className="mt-0.5 text-xs text-dim dark:text-dim-dark italic">
                     Unknown key — name and size only; value not shown.
                   </p>
                 )}
-                <p className="mt-0.5 text-xs text-dim dark:text-dim-dark">{entry.sizeLabel}</p>
+                <p className="mt-0.5 text-xs text-dim dark:text-dim-dark">
+                  {entry.sizeLabel}
+                </p>
               </div>
 
               <div className="shrink-0">
@@ -226,7 +238,9 @@ function LocalDataPanel() {
               aria-label="Confirm clear all non-secret data"
               className="rounded-xl border border-danger bg-white dark:bg-blush-900 p-4"
             >
-              <p className="text-sm font-medium text-ink dark:text-ink-dark">Clear all non-secret data?</p>
+              <p className="text-sm font-medium text-ink dark:text-ink-dark">
+                Clear all non-secret data?
+              </p>
               <p className="mt-1 text-xs text-dim dark:text-dim-dark">
                 This will remove preferences, recent contract calls, and pending anchor
                 sessions — but{" "}
@@ -255,7 +269,11 @@ function LocalDataPanel() {
           )}
 
           {clearAllState === "done" && (
-            <p role="status" aria-live="polite" className="text-sm text-success dark:text-success-dark">
+            <p
+              role="status"
+              aria-live="polite"
+              className="text-sm text-success dark:text-success-dark"
+            >
               {clearedCount === 0
                 ? "Nothing to clear — no non-secret data was stored."
                 : `Cleared ${clearedCount} entr${clearedCount === 1 ? "y" : "ies"}. Your wallet is untouched.`}
@@ -450,12 +468,7 @@ export default function StatusPage() {
         network: stellarConfig.name,
         horizonUrl: stellarConfig.horizonUrl,
         horizonPing: {
-          status:
-            state === "idle"
-              ? "not-run"
-              : state === "error"
-                ? "failed"
-                : state,
+          status: state === "idle" ? "not-run" : state === "error" ? "failed" : state,
           latencyMs,
         },
         userAgent: environment.userAgent,
@@ -538,7 +551,9 @@ export default function StatusPage() {
         <dl className="mt-4 space-y-2 text-sm">
           <div className="flex flex-wrap justify-between gap-2">
             <dt className="text-dim dark:text-dim-dark">Network</dt>
-            <dd className="font-medium text-ink dark:text-ink-dark">{stellarConfig.name}</dd>
+            <dd className="font-medium text-ink dark:text-ink-dark">
+              {stellarConfig.name}
+            </dd>
           </div>
           <div className="flex flex-wrap justify-between gap-2">
             <dt className="text-dim dark:text-dim-dark">Horizon</dt>
@@ -560,7 +575,9 @@ export default function StatusPage() {
           </div>
           <div className="flex flex-wrap justify-between gap-2">
             <dt className="text-dim dark:text-dim-dark">Build commit</dt>
-            <dd className="font-mono text-xs text-ink dark:text-ink-dark">{BUILD_COMMIT}</dd>
+            <dd className="font-mono text-xs text-ink dark:text-ink-dark">
+              {BUILD_COMMIT}
+            </dd>
           </div>
           <div className="flex flex-wrap justify-between gap-2">
             <dt className="text-dim dark:text-dim-dark">Request timeout</dt>
@@ -575,8 +592,8 @@ export default function StatusPage() {
         <Card>
           <CardTitle>Account nickname</CardTitle>
           <p className="mb-3 text-sm text-dim dark:text-dim-dark">
-            This nickname stays in this browser and is tied to this wallet. Your
-            public address remains the account identity.
+            This nickname stays in this browser and is tied to this wallet. Your public
+            address remains the account identity.
           </p>
           <form
             onSubmit={(event) => {
@@ -656,7 +673,11 @@ export default function StatusPage() {
         <dl className="mt-2 space-y-2 text-sm">
           <div className="flex flex-wrap justify-between gap-2">
             <dt className="text-dim dark:text-dim-dark">State</dt>
-            <dd className="font-medium text-ink dark:text-ink-dark" role="status" aria-live="polite">
+            <dd
+              className="font-medium text-ink dark:text-ink-dark"
+              role="status"
+              aria-live="polite"
+            >
               {active ? describeConnectivity(snapshot) : "Paused while locked"}
             </dd>
           </div>
@@ -671,7 +692,9 @@ export default function StatusPage() {
           {active && snapshot.latencyMs !== null && (
             <div className="flex flex-wrap justify-between gap-2">
               <dt className="text-dim dark:text-dim-dark">Last round-trip</dt>
-              <dd className="text-ink dark:text-ink-dark">{Math.round(snapshot.latencyMs)} ms</dd>
+              <dd className="text-ink dark:text-ink-dark">
+                {Math.round(snapshot.latencyMs)} ms
+              </dd>
             </div>
           )}
         </dl>
@@ -704,7 +727,9 @@ export default function StatusPage() {
           <p
             aria-live="polite"
             className={`mt-3 text-sm ${
-              state === "error" ? "text-danger dark:text-danger-dark" : "text-success dark:text-success-dark"
+              state === "error"
+                ? "text-danger dark:text-danger-dark"
+                : "text-success dark:text-success-dark"
             }`}
           >
             {detail}
@@ -730,12 +755,16 @@ export default function StatusPage() {
           </p>
         )}
         {exportError && (
-          <p aria-live="polite" className="mt-3 text-sm text-danger dark:text-danger-dark">
+          <p
+            aria-live="polite"
+            className="mt-3 text-sm text-danger dark:text-danger-dark"
+          >
             {exportError}
           </p>
         )}
       </Card>
 
+      <WatchOnlyManager />
       <LocalDataPanel />
 
       <Card>
@@ -750,12 +779,12 @@ export default function StatusPage() {
             <dt className="text-dim dark:text-dim-dark">Persistence</dt>
             <dd
               className={`font-medium ${
-                storageHealth ? persistenceTone(storageHealth.persistence) : "text-dim dark:text-dim-dark"
+                storageHealth
+                  ? persistenceTone(storageHealth.persistence)
+                  : "text-dim dark:text-dim-dark"
               }`}
             >
-              {storageHealth
-                ? persistenceLabel(storageHealth.persistence)
-                : "Checking…"}
+              {storageHealth ? persistenceLabel(storageHealth.persistence) : "Checking…"}
             </dd>
           </div>
           <div className="flex flex-wrap justify-between gap-2">
@@ -840,8 +869,9 @@ export default function StatusPage() {
       <Card>
         <CardTitle>Submitted transactions</CardTitle>
         <p className="text-sm text-dim dark:text-dim-dark">
-          Pending submissions (payments and trustline changes) tracked from this browser. Nyx checks Horizon by hash until the
-          result is final. Tracking is read-only and never resubmits a transaction.
+          Pending submissions (payments and trustline changes) tracked from this browser.
+          Nyx checks Horizon by hash until the result is final. Tracking is read-only and
+          never resubmits a transaction.
         </p>
         {tracked.length === 0 ? (
           <p className="mt-3 text-sm text-dim dark:text-dim-dark">
@@ -939,7 +969,9 @@ function TrackedRow({
           <Badge tone="neutral">unknown — check explorer</Badge>
         )}
       </div>
-      <p className="break-all font-mono text-xs text-dim dark:text-dim-dark">{entry.hash}</p>
+      <p className="break-all font-mono text-xs text-dim dark:text-dim-dark">
+        {entry.hash}
+      </p>
       {entry.status === "pending" && (
         <p className="text-xs text-dim dark:text-dim-dark" aria-live="polite">
           Waiting for the network to confirm this transaction. Poll attempts:{" "}

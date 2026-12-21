@@ -153,6 +153,7 @@ export function TrustlineManager() {
     friendlyError,
     refresh,
     fetchedAt,
+    watchOnly,
   } = useWallet();
 
   const { prefs, togglePin, setHideZero } = useAssetPreferences(publicKey);
@@ -232,6 +233,25 @@ export function TrustlineManager() {
   const submissionBlocked = guidance.level === "block";
 
   if (!publicKey) return null; // pre-unlock render; the gate routes locked sessions away
+
+  if (watchOnly) {
+    return (
+      <div className="flex flex-col gap-5">
+        <Card>
+          <CardTitle>Trustlines</CardTitle>
+          <p role="status" className="text-sm text-dim dark:text-dim-dark">
+            Watch-only account — switch to an account you hold the key for to change
+            trustlines.
+          </p>
+          <p className="mt-2 text-xs text-dim dark:text-dim-dark">
+            This account is being watched for balances and activity only. Adding or
+            removing trustlines requires the secret key, which is not stored for this
+            account.
+          </p>
+        </Card>
+      </div>
+    );
+  }
 
   const issued = balances.filter((b) => b.assetCode !== "native");
   const { visible: visibleIssued, hiddenCount } = applyHideZero(
@@ -480,7 +500,10 @@ export function TrustlineManager() {
                             >
                               {pending === b.assetIssuer ? "Removing…" : "Confirm"}
                             </Button>
-                            <Button variant="ghost" onClick={() => setConfirmRemove(null)}>
+                            <Button
+                              variant="ghost"
+                              onClick={() => setConfirmRemove(null)}
+                            >
                               Cancel
                             </Button>
                           </div>
@@ -699,7 +722,8 @@ export function TrustlineManager() {
           {resultHash && <TxStatusPanel hash={resultHash} />}
           {error && <p className="text-sm text-danger">{error}</p>}
           <div>
-            <Button type="submit"
+            <Button
+              type="submit"
               disabled={
                 pending !== null ||
                 submissionBlocked ||

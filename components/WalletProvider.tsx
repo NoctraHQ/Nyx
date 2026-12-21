@@ -131,6 +131,8 @@ interface WalletContextValue {
   /** Sign with the in-memory key and submit; returns the transaction hash. */
   signAndSubmit: (tx: Transaction) => Promise<string>;
   friendlyError: (e: unknown) => string;
+  /** True when the active account is watch-only (no signing capability). */
+  watchOnly: boolean;
 }
 
 const WalletContext = createContext<WalletContextValue | null>(null);
@@ -472,6 +474,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       refresh,
       signAndSubmit,
       friendlyError,
+      watchOnly: false,
     }),
     [
       publicKey,
