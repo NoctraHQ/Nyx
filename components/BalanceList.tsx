@@ -7,6 +7,10 @@ import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { ExternalLink } from "./ui/ExternalLink";
 import { AssetDetail } from "./AssetDetail";
+import {
+  LiquidityPoolPositions,
+  useLiquidityPoolPositions,
+} from "./LiquidityPoolPositions";
 import { HideZeroToggle, PinToggle } from "./AssetPreferenceControls";
 import { useWallet } from "./WalletProvider";
 import {
@@ -153,6 +157,7 @@ export function BalanceList({
   previouslyFunded?: boolean;
 } = {}) {
   const {
+    account,
     balances,
     reserve,
     notFunded,
@@ -338,6 +343,8 @@ export function BalanceList({
       if (runRef.current === run) busyRef.current = false;
     }
   }
+
+  const poolPositions = useLiquidityPoolPositions(account, fetchedAt);
 
   const assetMetadata = useAssetMetadata(
     balances
@@ -662,6 +669,11 @@ export function BalanceList({
         />
       )}
     </Card>
+      <LiquidityPoolPositions
+        result={poolPositions.result}
+        directBalances={balances}
+        loading={poolPositions.loading}
+      />
       {balances.length > 0 && (
         <Card>
           <div className="flex items-center justify-between">

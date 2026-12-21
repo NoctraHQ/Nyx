@@ -1352,3 +1352,37 @@ fake-timer suites (`tests/components/auto-lock-warning.test.tsx`,
 `tests/components/lock-reason-provider.test.tsx`, `tests/session.test.ts`)
 cover those timing paths, but the manual items above remain open for a human
 pass. No screenshots were captured for this record.
+
+## 34. Liquidity-pool share positions (issue #50)
+
+Automated coverage is `tests/liquidity-pools.test.ts` (detection incl.
+zero trustlines and both Horizon asset-type spellings, exact pro-rata
+math incl. 100% holder, dust rounding to zero, very large reserves,
+gone issuer, snapshot skew, same-pair different fee tiers, unavailable
+pool data) and `tests/components/liquidity-pool-positions.test.tsx`.
+
+Read-only testnet verification actually performed 2026-12-21 (no
+transactions signed or submitted): Horizon testnet account
+`GDT524NILBGWTUNIEIOXTTUBN5FSA7N3NGD3WTJQR2U3CHEPKY3BKNMK` holds
+100.0000000 shares (`asset_type: liquidity_pool_shares`) of pool
+`fffe41b70a6a47d078bfcff3bb12862bde40324d7e4e482466d33e5e709871ca`
+(fee 30 bp, total shares 100.0000000, reserves 100 TEST /
+100 TESTASSET, last modified ledger 5962326). Pro-rata underlying
+computed with the module's floor formula: 1,000,000,000 stroops
+(100 units) of each reserve — the 100%-holder case. This verified
+live Horizon shapes and math only; rendering that account end-to-end
+in the Nyx UI was not done (it is not a Nyx wallet), so the manual
+UI pass below remains open.
+
+- [ ] Import/create a testnet account holding pool shares (join a pool
+      externally; Nyx cannot deposit) and confirm the dashboard and
+      `/trustlines` show a distinct **Liquidity pool positions** card:
+      pair assets with issuers, fee tier, share amount/percentage,
+      underlying equivalents, and the read-only explainer.
+- [ ] Hold a reserve asset directly as well and confirm **Combined
+      exposure** equals direct + pool underlying, with shares not
+      counted as the reserve asset.
+- [ ] Block the Horizon pool endpoint in DevTools and refresh: shares
+      still render with underlying marked unknown.
+- [ ] Confirm ordinary XLM/issued balances are unchanged and pool
+      shares never appear as a spendable asset row.
