@@ -8,6 +8,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Clipboard hygiene** (#22): every copy action goes through a shared
+  helper/component with best-effort auto-clear, permission-denied manual
+  fallback, screen-reader announcements, and address-fingerprint
+  verification on receive and send. Secret keys no longer have a copy
+  button.
+- **Liquidity-pool share positions** (#50): pool-share balances render as
+  distinct read-only positions with exact BigInt pro-rata reserve amounts,
+  fee tier, freshness labelling, and combined direct + pool exposure.
+- **Installable PWA** (#76): web app manifest, icon set including maskable
+  icons, and a dismissible install prompt on the unlocked dashboard only.
+  Installing changes nothing about custody; the app still starts locked.
+  No service worker or offline caching.
+- **Account unit tests** (#82): offline mocked-Horizon suite pinning
+  `lib/stellar/account.ts` behaviour, including known malformed-payload
+  gaps documented as executable pins.
+
 - **Live incoming-payment watcher** (`lib/stellar/watcher.ts`): read-only
   cursor-based Horizon polling with persisted cursor, dedupe by transaction
   hash + operation index, exact BigInt stroop totals, jittered exponential
