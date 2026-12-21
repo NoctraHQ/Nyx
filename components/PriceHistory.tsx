@@ -171,7 +171,7 @@ export function PriceHistory({ assets }: { assets: Asset[] }) {
           <path
             d={chart}
             fill="none"
-            stroke="var(--color-blush-500, #D9606F)"
+            stroke="var(--color-blush-500)"
             strokeWidth="1.5"
             vectorEffect="non-scaling-stroke"
           />

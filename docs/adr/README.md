@@ -17,17 +17,20 @@ Start from the [template](template.md).
 
 Every ADR is listed here, including proposed, rejected, and superseded ones.
 
-| ADR                                                                                               | Title                                                         | Status           | Date       | Issue |
-| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------- | ---------- | ----- |
-| [0001](0001-self-custody-keys.md)                                                                 | Self-custody keys instead of a browser extension              | accepted (0.2.0) | 2026-10-23 | —     |
-| [StreamPay](../architecture.md#adr--streampay-companion-is-read-only-claiming-is-maintainer-work) | StreamPay companion is read-only; claiming is maintainer work | accepted         | 2026-12-16 | #40   |
+| ADR                                                                                               | Title                                                                                        | Status           | Date       | Issue |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------- | ---------- | ----- |
+| [0001](0001-self-custody-keys.md)                                                                 | Self-custody keys instead of a browser extension                                             | accepted (0.2.0) | 2026-10-23 | —     |
+| [StreamPay](../architecture.md#adr--streampay-companion-is-read-only-claiming-is-maintainer-work) | StreamPay companion is read-only; claiming is maintainer work                                | accepted         | 2026-12-16 | #40   |
+| [0004](0004-encrypted-backup-format.md)                                                           | Encrypted backup export/import file format design                                            | proposed         | 2026-12-18 | —     |
+| [0005](0005-sep12-kyc-privacy.md)                                                                 | SEP-12 KYC privacy and data minimisation                                                     | proposed         | 2026-12-19 | #125  |
+| [0006](0006-signing-api.md)                                                                       | dApp signing API: versioned request lifecycle, postMessage popup transport, no blind signing | proposed         | 2026-12-21 | #67   |
 
 The StreamPay record predates this process and lives inline in
 [docs/architecture.md](../architecture.md). It has no number; if it is ever
 moved into its own file it takes the next free number and this row is updated.
 New ADRs are always separate files.
 
-**Next free number: 0002.**
+**Next free number: 0007.**
 
 ## Conventions
 

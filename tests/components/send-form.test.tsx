@@ -26,6 +26,16 @@ vi.mock("../../lib/stellar/payments", () => ({
   SequenceConflictError: class SequenceConflictError extends Error {},
 }));
 
+// Review now verifies the destination account on Horizon (#226); keep the
+// real draft logic but stub that one network check.
+vi.mock("../../lib/stellar/draft", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/stellar/draft")>();
+  return {
+    ...actual,
+    checkDestinationAccount: vi.fn(async () => ({ status: "exists" as const })),
+  };
+});
+
 function baseWallet() {
   return {
     publicKey: "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
@@ -59,6 +69,8 @@ function baseWallet() {
 let h: Harness;
 
 beforeEach(() => {
+  // Drafts persist in localStorage (#226); isolate tests from each other.
+  window.localStorage.clear();
   signAndSubmit.mockClear();
   refresh.mockClear();
   wallet = baseWallet();
@@ -122,7 +134,9 @@ describe("SendForm", () => {
     await click(h.button("Review payment"));
     await flush();
     expect(h.text()).toContain("Review payment");
-    expect(h.text()).toContain(VALID_DESTINATION);
+    // The review screen groups the destination address in blocks of four
+    // for fingerprint checking, so compare with whitespace removed.
+    expect(h.text().replace(/\s+/g, "")).toContain(VALID_DESTINATION);
     expect(signAndSubmit).not.toHaveBeenCalled();
 
     const confirm = h.button("Confirm and send on testnet");

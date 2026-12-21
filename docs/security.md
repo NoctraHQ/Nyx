@@ -434,6 +434,20 @@ SEP-12 payload enters localStorage, URLs, logs, exports, or support bundles;
 the SEP-10 JWT stays in memory only and is cleared on lock, logout, and tab
 close. The former `noopener` exception is unrelated and unchanged.
 
+### dApp signing API prototype (#67)
+
+[ADR 0006](adr/0006-signing-api.md) designs a versioned dApp signing API
+(connect / signTransaction, SEP-7 links, postMessage popup transport) and
+`lib/dapp/` prototypes its request queue, permission grants, and
+review-before-approve contract with a mock transport. It is **not a live
+endpoint**: nothing in `lib/dapp/` imports `lib/wallet/**`, no signer is
+wired (approval without a host-injected executor fails `unsupported`),
+grants are in-memory only (no new `localStorage` key), and no blind or
+background signing exists in the design. Before any live transport ships,
+maintainers must wire the signer seam, review the CSP/`frame-ancestors`
+posture so Nyx cannot be iframed by a dApp, and keep it testnet-only —
+all flagged in the ADR, none changed by the prototype.
+
 ## Security status
 
 Nyx is experimental and intended for Stellar testnet use. It has not had a

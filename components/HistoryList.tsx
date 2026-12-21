@@ -39,6 +39,25 @@ import {
 } from "../lib/history/grouping";
 import { deriveAccountLifecycle, describeLifecycleError } from "../lib/stellar/lifecycle";
 import {
+  anchorsForNetwork,
+  loadPendingRecords,
+  updatePendingStatus,
+  type AnchorConfig,
+  type AnchorStorage,
+  type PendingAnchorRecord,
+} from "../lib/anchors/sep24";
+import {
+  AnchorStatusPoller,
+  type AnchorStatusPollerDeps,
+  type TrackedAnchorStatus,
+} from "../lib/anchors/status";
+import {
+  buildAnchorHistoryEntries,
+  confirmAnchorTransactionOnHorizon,
+  mergeHistoryRows,
+  type AnchorHistoryEntry,
+} from "../lib/anchors/history";
+import {
   formatAssetLabel,
   formatStroops,
   summariseHistory,
@@ -130,17 +149,117 @@ function toReceiptEntry(entry: HistoryOperationEntry): HistoryEntry {
   };
 }
 
+/** Injected anchor wiring for tests; production defaults are the browser's. */
+export interface HistoryListAnchorDeps {
+  anchors?: readonly AnchorConfig[];
+  storage?: AnchorStorage | null;
+  pollerDeps?: AnchorStatusPollerDeps;
+  confirmHash?: (hash: string) => Promise<boolean>;
+}
+
+/**
+ * One anchor-reported row (statusSource: "anchor"). Visually and
+ * textually distinct from Horizon rows: an "Anchor" badge, the status
+ * labelled anchor-reported, and an explorer link only when Horizon has
+ * confirmed the claimed hash (`entry.explorerHash`). Anchor status
+ * alone never renders as on-chain complete.
+ */
+function AnchorHistoryRowView({ entry }: { entry: AnchorHistoryEntry }) {
+  const statusTone =
+    entry.status.tone === "success" && !entry.completeOnChain
+      ? "neutral"
+      : entry.status.tone === "pending"
+        ? "blush"
+        : entry.status.tone;
+  return (
+    <li className="py-3" data-status-source="anchor">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="break-words text-sm font-medium text-ink dark:text-ink-dark">
+              {entry.headline}
+            </p>
+            <Badge tone="blush">Anchor</Badge>
+            <Badge tone={statusTone}>{entry.status.label}</Badge>
+            {entry.completeOnChain && <Badge tone="success">On-chain confirmed</Badge>}
+          </div>
+          <p className="mt-0.5 break-words text-xs text-dim dark:text-dim-dark">
+            {entry.subline}
+          </p>
+          {entry.status.status === null && (
+            <p className="mt-0.5 break-words text-xs text-dim dark:text-dim-dark">
+              {entry.status.description}
+            </p>
+          )}
+          <p className="mt-0.5 break-words text-xs text-dim dark:text-dim-dark">
+            {entry.confirmationNote}
+          </p>
+          {entry.statusRegressed && (
+            <p className="mt-0.5 break-words text-xs text-dim dark:text-dim-dark">
+              The anchor&apos;s status moved backwards
+              {entry.previousRawStatus ? ` from ${entry.previousRawStatus}` : ""}; it may
+              be catching up. Showing its latest report.
+            </p>
+          )}
+          {entry.lastError && !entry.status.terminal && (
+            <p className="mt-0.5 break-words text-xs text-danger dark:text-danger-dark">
+              Could not refresh anchor status ({entry.lastError}) Showing the last known
+              status; Nyx will retry automatically.
+            </p>
+          )}
+          <p className="mt-0.5 break-all font-mono text-xs text-dim dark:text-dim-dark">
+            Anchor transaction {entry.transactionId}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <time
+            dateTime={entry.createdAt}
+            tabIndex={0}
+            title={formatAbsoluteHistoryTime(entry.createdAt)}
+            aria-label={formatAbsoluteHistoryTime(entry.createdAt)}
+            className="text-xs text-dim dark:text-dim-dark"
+          >
+            {formatRelativeHistoryTime(entry.createdAt)}
+          </time>
+          {entry.explorerHash && (
+            <ExternalLink
+              href={explorerTxUrl(entry.explorerHash)}
+              className="text-xs font-medium text-blush-700 underline underline-offset-2 hover:text-blush-600"
+            >
+              Explorer
+            </ExternalLink>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}
+
 export function HistoryList({
   previouslyFunded: previouslyFundedProp,
   refreshSignal,
+  anchorHistory,
 }: {
   /** Dashboard-coordinated "was funded this view" (merged detection). */
   previouslyFunded?: boolean;
   /** Optional counter incremented by the dashboard when a refresh is requested. */
   refreshSignal?: number;
+  /** Anchor polling/history wiring; defaults to the allowlisted anchors. */
+  anchorHistory?: HistoryListAnchorDeps;
 } = {}) {
-  const { publicKey, status, friendlyError, notFunded, balances, reserve, refresh, liveEvents } =
-    useWallet();
+  const {
+    publicKey,
+    walletStatus,
+    status,
+    friendlyError,
+    notFunded,
+    balances,
+    reserve,
+    refresh,
+    liveEvents,
+  } = useWallet();
+  // Defensive: older test doubles may omit liveEvents.
+  const liveEventCount = liveEvents?.length ?? 0;
   const { snapshot, checkNow } = useConnectivity();
   const connectivityBlocked =
     snapshot.state === "offline" ||
@@ -273,6 +392,21 @@ export function HistoryList({
 
   const editingNote = editing ? notes[editing.hash] : undefined;
 
+  // Anchor-reported rows (statusSource: "anchor"), polled at the SEP-24
+  // >=10s cadence while unlocked and visible; see lib/anchors/status.ts.
+  const [anchorRecords, setAnchorRecords] = useState<PendingAnchorRecord[]>([]);
+  const [anchorTracked, setAnchorTracked] = useState<TrackedAnchorStatus[]>([]);
+  const [confirmedHashes, setConfirmedHashes] = useState<string[]>([]);
+  const anchorPollerRef = useRef<AnchorStatusPoller | null>(null);
+  const anchorDepsRef = useRef(anchorHistory);
+  // eslint-disable-next-line react-hooks/refs -- latest injected deps for the poller effect
+  anchorDepsRef.current = anchorHistory;
+  const walletLockedRef = useRef(walletStatus !== "unlocked");
+  // eslint-disable-next-line react-hooks/refs -- mirror for poller construction
+  walletLockedRef.current = walletStatus !== "unlocked";
+  const writtenAnchorStatusRef = useRef(new Map<string, string>());
+  const announcedTerminalRef = useRef(new Set<string>());
+  const confirmCheckedRef = useRef(new Map<string, number>());
 
   const activeAccountRef = useRef<string | null>(publicKey);
   const initialRequestId = useRef(0);
@@ -384,7 +518,13 @@ export function HistoryList({
         added = reconciled.addedCount;
         return reconciled.entries;
       });
-      if (retireReconciledTransactions(page.entries.map((e) => e.hash), { network: stellarConfig.name, account: publicKey }).length > 0) refreshTracked();
+      if (
+        retireReconciledTransactions(
+          page.entries.map((e) => e.hash),
+          { network: stellarConfig.name, account: publicKey }
+        ).length > 0
+      )
+        refreshTracked();
       setAnnouncement(
         added > 0
           ? `Activity refreshed. ${added} new ${added === 1 ? "entry" : "entries"} added.`
@@ -437,11 +577,113 @@ export function HistoryList({
 
   const lastLiveCount = useRef(0);
   useEffect(() => {
-    if (liveEvents.length > lastLiveCount.current && publicKey && !notFunded) {
-      lastLiveCount.current = liveEvents.length;
+    if (liveEventCount > lastLiveCount.current && publicKey && !notFunded) {
+      lastLiveCount.current = liveEventCount;
       void refreshHead();
     }
-  }, [liveEvents.length, publicKey, notFunded, refreshHead]);
+  }, [liveEventCount, publicKey, notFunded, refreshHead]);
+
+  // Anchor status polling for this account's pending sessions. Lock
+  // state comes from useWallet() (the WalletProvider seam); the poller
+  // itself never touches session internals. Tab visibility is tracked
+  // inside the poller. Polling pauses while locked or hidden and never
+  // exceeds one /transaction request per 10s per transaction.
+  useEffect(() => {
+    if (!publicKey) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clearing anchor rows when the account goes away
+      setAnchorRecords([]);
+      setAnchorTracked([]);
+      return;
+    }
+    const deps = anchorDepsRef.current;
+    const anchors = deps?.anchors ?? anchorsForNetwork(stellarConfig.name);
+    const storage = deps?.storage;
+    const records = loadPendingRecords(anchors, storage).filter(
+      (r) => r.account === publicKey
+    );
+    setAnchorRecords(records);
+    const poller = new AnchorStatusPoller({
+      ...deps?.pollerDeps,
+      storage: deps?.pollerDeps?.storage ?? storage,
+      resolveAnchor: (anchorId) => anchors.find((a) => a.id === anchorId),
+      onUpdate: (tracked) => {
+        setAnchorTracked(poller.list());
+        const raw = tracked.status?.rawStatus;
+        if (raw && writtenAnchorStatusRef.current.get(tracked.key) !== raw) {
+          writtenAnchorStatusRef.current.set(tracked.key, raw);
+          setAnchorRecords(
+            updatePendingStatus(tracked.transactionId, raw, anchors, storage).filter(
+              (r) => r.account === publicKey
+            )
+          );
+        }
+        if (tracked.terminal && !announcedTerminalRef.current.has(tracked.key)) {
+          announcedTerminalRef.current.add(tracked.key);
+          setAnnouncement(
+            `${tracked.anchorName} reports: ${tracked.status?.label ?? "finished"}. Anchor status is advisory until Horizon confirms settlement.`
+          );
+        }
+      },
+    });
+    anchorPollerRef.current = poller;
+    poller.restore({ account: publicKey });
+    poller.trackPendingRecords(records, anchors);
+    setAnchorTracked(poller.list());
+    poller.setWalletLocked(walletLockedRef.current);
+    poller.start();
+    return () => {
+      poller.stop();
+      if (anchorPollerRef.current === poller) anchorPollerRef.current = null;
+    };
+  }, [publicKey]);
+
+  useEffect(() => {
+    anchorPollerRef.current?.setWalletLocked(walletStatus !== "unlocked");
+  }, [walletStatus]);
+
+  // Anchor rows: merged from local records + tracked statuses. A hash
+  // counts as confirmed only via Horizon — already-loaded successful
+  // history rows, or an explicit Horizon lookup below.
+  const anchorEntries = useMemo(() => {
+    const confirmed = new Set(confirmedHashes);
+    for (const entry of entries) {
+      if (entry.successful && entry.hash) confirmed.add(entry.hash.toLowerCase());
+    }
+    return buildAnchorHistoryEntries({
+      records: anchorRecords,
+      tracked: anchorTracked,
+      confirmedHashes: confirmed,
+    });
+  }, [anchorRecords, anchorTracked, confirmedHashes, entries]);
+
+  const hashesToConfirm = anchorEntries
+    .filter((e) => e.stellarTransactionId && !e.horizonConfirmed)
+    .map((e) => e.stellarTransactionId as string)
+    .join(",");
+  useEffect(() => {
+    if (!hashesToConfirm) return;
+    let cancelled = false;
+    const confirmHash =
+      anchorDepsRef.current?.confirmHash ?? confirmAnchorTransactionOnHorizon;
+    for (const hash of hashesToConfirm.split(",")) {
+      const checkedAt = confirmCheckedRef.current.get(hash) ?? 0;
+      if (Date.now() - checkedAt < 60_000) continue;
+      confirmCheckedRef.current.set(hash, Date.now());
+      confirmHash(hash)
+        .then((confirmed) => {
+          if (!cancelled && confirmed) {
+            setConfirmedHashes((prev) => (prev.includes(hash) ? prev : [...prev, hash]));
+          }
+        })
+        .catch(() => {
+          // Transient Horizon failure: no link is shown (the safe
+          // default) and a later status update retries the check.
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [hashesToConfirm]);
 
   const copyReceipt = async (entry: HistoryOperationEntry) => {
     const text = formatHistoryReceipt(toReceiptEntry(entry), {
@@ -485,7 +727,10 @@ export function HistoryList({
       ? (entry as HistoryOperationEntry)
       : { ...entry, operationType: "payment" }
   );
-  const groups = groupHistoryEntries(shownEntries);
+  // Anchor rows merge with the tracked/Horizon rows, never replacing them:
+  // tracked successes stay visible exactly once, anchor rows stay labelled.
+  const rows = mergeHistoryRows(shownEntries, anchorEntries);
+  const groups = groupHistoryEntries(rows);
 
   const lifecycle = deriveAccountLifecycle({
     notFunded,
@@ -521,22 +766,52 @@ export function HistoryList({
         )}
       </div>
       {(initialError || connectivityBlocked) && (
-        <div role="status" aria-live="polite" className="mb-3 rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger dark:text-danger-dark">
-          <p>{initialError ? `Could not load activity. ${initialError}` : "You are offline or Stellar is unreachable. Activity may be out of date."}</p>
-          <div className="mt-2"><Button variant="secondary" onClick={() => { if (snapshot.state !== "online") checkNow(); void refreshHead(); }} disabled={refreshing}>{refreshing ? "Retrying…" : "Retry"}</Button></div>
+        <div
+          role="status"
+          aria-live="polite"
+          className="mb-3 rounded-xl border border-danger/30 bg-danger/5 px-3 py-2 text-sm text-danger dark:text-danger-dark"
+        >
+          <p>
+            {initialError
+              ? `Could not load activity. ${initialError}`
+              : "You are offline or Stellar is unreachable. Activity may be out of date."}
+          </p>
+          <div className="mt-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (snapshot.state !== "online") checkNow();
+                void refreshHead();
+              }}
+              disabled={refreshing}
+            >
+              {refreshing ? "Retrying…" : "Retry"}
+            </Button>
+          </div>
         </div>
       )}
       {!initialError && !connectivityBlocked && snapshot.state === "degraded" && (
-        <p role="status" aria-live="polite" className="mb-3 text-sm text-dim dark:text-dim-dark">Your connection to Stellar is slow. Activity may take longer to load.</p>
+        <p
+          role="status"
+          aria-live="polite"
+          className="mb-3 text-sm text-dim dark:text-dim-dark"
+        >
+          Your connection to Stellar is slow. Activity may take longer to load.
+        </p>
       )}
       <p className="mb-3 text-xs text-dim dark:text-dim-dark">
-        Private notes and tags are stored as plain text in this browser only. Anyone
-        with access to this browser profile can read them. They stay after you lock or
-        log out, and are never sent to the network.
+        Private notes and tags are stored as plain text in this browser only. Anyone with
+        access to this browser profile can read them. They stay after you lock or log out,
+        and are never sent to the network.
       </p>
       {store && (
         <div className="mb-3">
-          <Button variant="ghost" type="button" onClick={() => setConfirmClear(true)} disabled={!hasAnyNotes}>
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={() => setConfirmClear(true)}
+            disabled={!hasAnyNotes}
+          >
             Clear all notes
           </Button>
         </div>
@@ -552,7 +827,13 @@ export function HistoryList({
           Browser storage is unavailable, so private notes cannot be kept on this device.
         </p>
       )}
-      <p role="status" aria-live="polite" className={statusMessage ? "mb-3 text-sm text-success dark:text-success-dark" : "sr-only"}>
+      <p
+        role="status"
+        aria-live="polite"
+        className={
+          statusMessage ? "mb-3 text-sm text-success dark:text-success-dark" : "sr-only"
+        }
+      >
         {statusMessage}
       </p>
       <p className="mb-3 text-xs text-dim dark:text-dim-dark">
@@ -568,7 +849,9 @@ export function HistoryList({
           className="mb-3 rounded-xl border border-blush-200 bg-blush-50 dark:border-blush-800 dark:bg-blush-900 px-3 py-2"
           role={lifecycle.state === "merged-closed" ? "alert" : "status"}
         >
-          <p className="text-sm font-medium text-ink dark:text-ink-dark">{lifecycle.headline}</p>
+          <p className="text-sm font-medium text-ink dark:text-ink-dark">
+            {lifecycle.headline}
+          </p>
           <p className="mt-1 text-sm text-dim dark:text-dim-dark">
             {entries.length > 0
               ? "The activity below is the last history loaded from Horizon before the account disappeared; it may no longer be current. Nyx will not invent newer rows."
@@ -612,8 +895,18 @@ export function HistoryList({
       {entries.length > 0 && (
         <HistorySummaryView summary={summary} hasMore={nextCursor !== null} />
       )}
-      {shownEntries.length === 0 && !loadingInitial && !initialError && !notFunded ? (        <p className="text-sm text-dim dark:text-dim-dark">No transactions yet on this account.</p>
-      ) : shownEntries.length === 0 ? null : (
+      {anchorEntries.length > 0 && (
+        <p className="mb-3 text-xs text-dim dark:text-dim-dark">
+          Rows marked Anchor are reported by the anchor, not by Horizon. They are not
+          included in the monthly summary, and Nyx only links them to the explorer once
+          Horizon confirms the on-chain transaction.
+        </p>
+      )}
+      {rows.length === 0 && !loadingInitial && !initialError && !notFunded ? (
+        <p className="text-sm text-dim dark:text-dim-dark">
+          No transactions yet on this account.
+        </p>
+      ) : rows.length === 0 ? null : (
         <div className="flex flex-col gap-5">
           {groups.map((group) => (
             <section key={group.key} aria-labelledby={`history-group-${group.key}`}>
@@ -624,7 +917,11 @@ export function HistoryList({
                 {group.label}
               </h3>
               <ul className="divide-y divide-blush-200 dark:divide-blush-800">
-                {group.entries.map((entry) => {
+                {group.entries.map((row) => {
+                  if (row.kind === "anchor") {
+                    return <AnchorHistoryRowView key={row.id} entry={row.entry} />;
+                  }
+                  const entry = row.entry;
                   const expanded = expandedIds.includes(entry.id);
                   const headline = formatRowHeadline(entry);
                   const subline = formatRowSubline(entry);
@@ -675,12 +972,16 @@ export function HistoryList({
                           {notes[entry.hash] && (
                             <div className="mt-1.5 flex flex-col gap-1">
                               {notes[entry.hash].note && (
-                                <p className="whitespace-pre-wrap break-words text-xs text-ink dark:text-ink-dark">{notes[entry.hash].note}</p>
+                                <p className="whitespace-pre-wrap break-words text-xs text-ink dark:text-ink-dark">
+                                  {notes[entry.hash].note}
+                                </p>
                               )}
                               {notes[entry.hash].tags.length > 0 && (
                                 <div className="flex flex-wrap gap-1">
                                   {notes[entry.hash].tags.map((tag) => (
-                                    <Badge key={tag} tone="blush">#{tag}</Badge>
+                                    <Badge key={tag} tone="blush">
+                                      #{tag}
+                                    </Badge>
                                   ))}
                                 </div>
                               )}
@@ -736,7 +1037,11 @@ export function HistoryList({
                               <button
                                 type="button"
                                 onClick={() => openEditor(entry)}
-                                aria-label={notes[entry.hash] ? `Edit private note for transaction ${entry.hash.slice(0, 8)}…` : `Add private note for transaction ${entry.hash.slice(0, 8)}…`}
+                                aria-label={
+                                  notes[entry.hash]
+                                    ? `Edit private note for transaction ${entry.hash.slice(0, 8)}…`
+                                    : `Add private note for transaction ${entry.hash.slice(0, 8)}…`
+                                }
                                 className="inline-flex min-h-[2rem] items-center rounded-lg px-1.5 text-xs font-medium text-blush-700 underline underline-offset-2 hover:bg-blush-100"
                               >
                                 {notes[entry.hash] ? "Edit note" : "Add note"}
@@ -998,7 +1303,10 @@ function HistorySummaryView({
               <tbody className="divide-y divide-blush-200 dark:divide-blush-800">
                 {month.assets.map((asset) => (
                   <tr key={asset.key}>
-                    <th scope="row" className="py-1 font-medium text-ink dark:text-ink-dark">
+                    <th
+                      scope="row"
+                      className="py-1 font-medium text-ink dark:text-ink-dark"
+                    >
                       <span title={asset.assetIssuer}>{formatAssetLabel(asset)}</span>
                     </th>
                     <td className="py-1 text-right text-success dark:text-success-dark">
@@ -1011,7 +1319,9 @@ function HistorySummaryView({
                       {asset.netStroops > 0n ? "+" : ""}
                       {formatStroops(asset.netStroops)}
                     </td>
-                    <td className="py-1 text-right text-dim dark:text-dim-dark">{asset.entryCount}</td>
+                    <td className="py-1 text-right text-dim dark:text-dim-dark">
+                      {asset.entryCount}
+                    </td>
                   </tr>
                 ))}
               </tbody>
