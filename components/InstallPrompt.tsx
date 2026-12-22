@@ -23,8 +23,8 @@ import { isStandaloneDisplay } from "../lib/display-mode";
  *   `walletStatus` the gate itself uses.
  * - The only storage this feature writes is a dismissal flag
  *   (`"1"` under the key below) — no secret, address, or session data.
- * - No service worker is registered and nothing is cached for offline
- *   use; offline signing safety is never implied.
+ * - The offline-shell worker (#77) caches static shell assets only;
+ *   offline signing safety is never implied.
  */
 
 /** localStorage key for the remembered dismissal; value is only "1". */

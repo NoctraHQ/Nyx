@@ -10,6 +10,7 @@ import { Header } from "../components/Header";
 import { LocaleProvider } from "../components/LocaleProvider";
 import { InstallPrompt } from "../components/InstallPrompt";
 import { NetworkBanner } from "../components/NetworkBanner";
+import { ServiceWorkerRegister } from "../components/ServiceWorkerRegister";
 import { WalletGate } from "../components/WalletGate";
 import { WalletProvider } from "../components/WalletProvider";
 import { DISPLAY_PREFERENCES_SCRIPT } from "../lib/display-preferences";
@@ -38,9 +39,9 @@ export const metadata: Metadata = {
   description:
     "A soft, clean Stellar wallet: send and receive XLM and custom assets on testnet.",
   applicationName: "Nyx",
-  // Installable PWA (#76): static manifest + icons in public/. No service
-  // worker is registered, so nothing is cached for offline use and an
-  // installed launch lands on "/" behind the normal WalletGate.
+  // Installable PWA (#76): static manifest + icons in public/. The offline
+  // shell worker (#77, public/sw.js) caches allowlisted static assets only;
+  // an installed or offline launch still lands behind the normal WalletGate.
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
@@ -85,6 +86,9 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
             {/* Outside the gate: the network must be visible even while locked
               and on /create, where a key gets imported. */}
             <NetworkBanner />
+            {/* Offline app shell (#77): static assets only, never account
+              data; offers new versions instead of swapping code mid-session. */}
+            <ServiceWorkerRegister buildVersion={BUILD_COMMIT} />
             <AutoLockWarning />
             {/* Captures beforeinstallprompt wherever it fires; only ever
               shown on the unlocked dashboard, never on create/unlock/send. */}

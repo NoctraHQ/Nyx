@@ -33,10 +33,12 @@ no session is restored by installing.
 
 ## What deliberately did not ship
 
-- **No service worker.** Nothing is cached, so there is no offline shell
-  and no implication that signing is safe offline. Chrome's current
-  installability criteria do not require a service worker; if a future
-  browser does, that is a maintainer decision, not a silent addition.
+- **Offline shell, not offline wallet.** Since #77 a hand-rolled service
+  worker (`public/sw.js`) caches allowlisted static shell assets only, so an
+  offline launch shows the Nyx shell and an offline notice instead of a
+  browser error. It never caches Horizon responses, balances, history, or
+  any secret/session data, and nothing can be sent offline. See
+  [security.md › Offline app shell](security.md#offline-app-shell-issue-77).
 - **No push notifications, no app-store packaging, no build/deploy
   config changes.** `netlify.toml` and `next.config.mjs` are untouched.
   The existing CSP already allows `manifest-src 'self'` and

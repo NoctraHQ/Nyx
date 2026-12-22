@@ -521,7 +521,7 @@ export function BalanceList({
   const { prefs, togglePin, setHideZero } = useAssetPreferences(publicKey);
   const { snapshot, checkNow } = useConnectivity();
   const staleLabel = fetchedAt
-    ? `Balances shown were last updated at ${new Date(fetchedAt).toLocaleTimeString()}.`
+    ? `Balances shown were last updated at ${new Date(fetchedAt).toLocaleTimeString()} and are not live.`
     : "Balances may be out of date.";
   const connectivityBlocked =
     snapshot.state === "offline" ||

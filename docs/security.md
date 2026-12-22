@@ -441,6 +441,101 @@ can clear site data at any time.
   API is unavailable or throws, the Status page reports honest `Unsupported`
   or `Unknown` states without blocking wallet use.
 
+## Offline app shell (issue #77)
+
+Nyx ships a hand-rolled service worker (`public/sw.js`, no new dependency)
+so a reload with no network renders the Nyx shell and an honest offline state
+instead of a browser error. It is deliberately narrow.
+
+### Allowlist, not denylist
+
+The worker caches a request **only** when `classifyRequest()` in
+`public/sw.js` names it. Everything else falls through to the network
+untouched (the worker does not call `respondWith`) and is never written to
+Cache Storage. A denylist would fail open the day a new Horizon host, RPC
+endpoint, or anchor URL appears; an allowlist fails closed.
+
+Cacheable, and nothing else:
+
+| Kind   | Match                                                                                              | Strategy                                  |
+| ------ | -------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| static | same-origin `GET`, no query/hash, path under `/_next/static/` or `/icons/`                         | cache-first (content-hashed, immutable)   |
+| static | `/manifest.webmanifest`, `/icon.svg`, `/offline.html`                                              | cache-first; `offline.html` precached     |
+| shell  | same-origin `GET` **navigation**, no query/hash, path in the fixed list of app routes (`/`, `/unlock`, `/send`, …) | network-first; cache is offline fallback only |
+
+A response is stored only when it is a same-origin (`type: "basic"`) `200`,
+not redirected, and not marked `Cache-Control: no-store` or `private`.
+
+Never cached, by construction:
+
+- Horizon, Soroban RPC, Friendbot, anchors, federation, `stellar.toml`: all
+  cross-origin, so never allowlisted.
+- Balances, history, offers, and every other account read: fetched
+  cross-origin at runtime after unlock; the prerendered route HTML contains
+  none of it.
+- `POST`/non-`GET` requests, including transaction submission.
+- Anything with a query string (RSC payloads such as `?_rsc=`).
+- Unlock/create results, keystore, session, or secret material: these never
+  leave the page as requests at all, and the worker has no code that reads
+  `localStorage`, `sessionStorage`, IndexedDB, or cookies (asserted by
+  `tests/offline-cache-policy.test.ts`).
+
+### Offline behaviour
+
+- `NetworkBanner` shows an offline alert from the browser's own
+  `navigator.onLine` flag on every route, locked or not. Reading it makes no
+  request.
+- Send and trustline changes are blocked while offline (Horizon probe **or**
+  browser flag). Nothing is queued: the worker has no `sync`,
+  `periodicsync`, or `push` handler, and reconnecting never submits
+  anything automatically.
+- Balances and activity already in memory are labelled with when they were
+  last loaded and that they are not live; nothing is persisted for offline
+  use, so a cold offline load shows no account data at all.
+- Auto-lock and lock-on-reload are unchanged. The worker cannot see the
+  session; an offline reload lands on `/unlock` exactly like an online one,
+  and unlocking offline only decrypts the local keystore as it always has. Going
+  offline never extends a session.
+
+### Updates and stale builds
+
+The page registers `/sw.js?v=<build commit>`. The version is part of the
+cache name (`nyx-shell-<commit>`), and `activate` deletes every older
+`nyx-shell-` cache, so two builds never mix. Shell HTML is network-first,
+so an online user always gets the current build. A new worker waits; the
+page shows "A new version of Nyx is ready", and only when the user chooses
+**Reload to update** does it post `NYX_SW_SKIP_WAITING`, activate, and
+reload (which locks the wallet). Registration happens in production builds
+only, so the dev server's HMR assets are never cached.
+
+Netlify deploy previews live on their own origin, so their worker and caches
+never touch production's.
+
+### Maintainer-only (proposed, not applied)
+
+- `worker-src 'self'` is already in the CSP, so no header change was needed.
+- Recommended: serve `/sw.js` with `Cache-Control: no-cache` from
+  `netlify.toml`, so update checks never sit behind a CDN cache. Browsers
+  already bypass the HTTP cache for the worker script by default
+  (`updateViaCache: "imports"`), so this is defence in depth.
+- Kill switch: if the worker ever misbehaves, deploy a `sw.js` whose
+  `activate` deletes all `nyx-shell-` caches and calls
+  `self.registration.unregister()`.
+
+### Manual verification
+
+1. `npm run build && npm start`, open `/`, then DevTools → Application →
+   Cache Storage: only `nyx-shell-<commit>` with `/_next/static/…`,
+   `/icons/…`, the manifest, `offline.html`, and visited route HTML. No
+   `horizon` URLs, no query strings.
+2. Network → Offline, reload: the shell renders with the offline alert;
+   `/send` refuses to review or submit; reconnect and reload with no cache
+   clearing.
+3. Rebuild with a different `NEXT_PUBLIC_COMMIT_SHA`: the update notice
+   appears; after "Reload to update" only the new cache remains.
+4. Leave the wallet unlocked offline past the auto-lock timeout: it still
+   locks.
+
 ## Open considerations (good contributions)
 
 - A transaction preview hash so users can cross-check what they sign.

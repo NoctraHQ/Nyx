@@ -11,6 +11,7 @@ import { Badge } from "./ui/Badge";
 import { HideZeroToggle, PinToggle } from "./AssetPreferenceControls";
 import { useWallet } from "./WalletProvider";
 import { useConnectivity } from "./ConnectivityProvider";
+import { useBrowserOnline } from "./useBrowserOnline";
 import { connectivityGuidance } from "../lib/connectivity";
 import { applyHideZero, assetKeyOf, orderBalances } from "../lib/assets/preferences";
 import { useAssetPreferences } from "./useAssetPreferences";
@@ -233,7 +234,12 @@ export function TrustlineManager() {
   );
   const poolPositions = useLiquidityPoolPositions(account, fetchedAt);
   const { snapshot } = useConnectivity();
-  const guidance = connectivityGuidance(snapshot);
+  // The browser's own offline flag blocks too (#77): the Horizon probe is
+  // debounced, and an offline shell must never accept a submission in that gap.
+  const browserOnline = useBrowserOnline();
+  const guidance = connectivityGuidance(
+    browserOnline ? snapshot : { ...snapshot, state: "offline", reason: "browser-offline" }
+  );
   const submissionBlocked = guidance.level === "block";
 
   if (!publicKey) return null; // pre-unlock render; the gate routes locked sessions away

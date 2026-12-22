@@ -9,6 +9,7 @@ import { Input } from "./ui/Input";
 import { FormErrorSummary } from "./ui/FormErrorSummary";
 import { useWallet } from "./WalletProvider";
 import { useConnectivity } from "./ConnectivityProvider";
+import { useBrowserOnline } from "./useBrowserOnline";
 import { connectivityGuidance } from "../lib/connectivity";
 import { orderBalances } from "../lib/assets/preferences";
 import { useAssetPreferences } from "./useAssetPreferences";
@@ -284,7 +285,12 @@ export function SendForm() {
   const [showAddressBook, setShowAddressBook] = useState(false);
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
   const { snapshot } = useConnectivity();
-  const guidance = connectivityGuidance(snapshot);
+  // The browser's own offline flag blocks too (#77): the Horizon probe is
+  // debounced, and an offline shell must never accept a submission in that gap.
+  const browserOnline = useBrowserOnline();
+  const guidance = connectivityGuidance(
+    browserOnline ? snapshot : { ...snapshot, state: "offline", reason: "browser-offline" }
+  );
   const submissionBlocked = guidance.level === "block";
 
   const [draftNotice, setDraftNotice] = useState<DraftNotice | null>(null);

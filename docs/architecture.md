@@ -406,6 +406,30 @@ network-send behaviour is unchanged.
   callback, so wiring the real signer and popup transport later is a
   maintainer seam, not a refactor of the consent rules.
 
+## Offline app shell (#77)
+
+`public/sw.js` is a hand-rolled, dependency-free service worker registered by
+`components/ServiceWorkerRegister.tsx` in production builds as
+`/sw.js?v=<build commit>`. It sits beside the app, not inside it: it imports
+nothing from `lib/`, never reads storage, and cannot see the keystore or
+session. Its only job is to serve allowlisted static shell assets
+(`/_next/static/`, `/icons/`, the manifest, `offline.html`, and app-route
+HTML on navigation, network-first) when the network is gone.
+
+```
+navigation ─► sw.js ─► network (fresh HTML, cached for this build only)
+                   └─► offline: cached route HTML ─► else /offline.html
+Horizon / POST / ?query ─► not intercepted (no respondWith, never cached)
+```
+
+Page side, `components/useBrowserOnline.ts` exposes `navigator.onLine` so
+`NetworkBanner` can show an offline alert even while locked, and `SendForm`
+and `TrustlineManager` block submission on the browser flag as well as the
+debounced Horizon probe. Balance and activity panels label in-memory data with
+when it was last loaded. The policy and its threat notes are in
+[security.md › Offline app shell](security.md#offline-app-shell-issue-77);
+`tests/offline-cache-policy.test.ts` evaluates the real worker file.
+
 ## Testing strategy
 
 Unit tests mock the `client.ts` Horizon instance, so `payments.ts` tests

@@ -55,7 +55,9 @@ Notes on the inventory:
 - `lib/stellar/client.ts` is the single Horizon server instance and timeout
   policy. Error responses and logs are redacted in `lib/errors.ts`; secret
   keys are never included in any request.
-- There is no service worker, no background sync, and no push notification.
+- The offline-shell service worker (#77, `public/sw.js`) makes no requests of
+  its own beyond fetching Nyx's own static files; it never caches or sees
+  Horizon traffic. There is no background sync and no push notification.
 - The incoming-payment watcher (merged) polls `/accounts/{G…}/operations`
   about every 5s and reconciles against `/accounts/{G…}` about every 30s,
   while unlocked and visible. It pauses on `document.hidden`, stops on lock,
