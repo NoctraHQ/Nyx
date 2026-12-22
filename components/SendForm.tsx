@@ -268,6 +268,8 @@ export function SendForm() {
       hydratedAccountRef.current = null;
       return;
     }
+    // Watch-only accounts must never touch the owned send draft or its state.
+    if (watchOnly) return;
     if (hydratedAccountRef.current === publicKey) return;
     hydratedAccountRef.current = publicKey;
 
@@ -315,11 +317,11 @@ export function SendForm() {
         text: "Restored draft — please re-check",
       });
     }
-  }, [publicKey, draftLockExpired, clearDraftLockExpired]);
+  }, [publicKey, watchOnly, draftLockExpired, clearDraftLockExpired]);
 
   // Last-writer-wins synchronization when another tab edits or clears the draft.
   useEffect(() => {
-    if (typeof window === "undefined" || !publicKey) return;
+    if (typeof window === "undefined" || !publicKey || watchOnly) return;
     const onStorage = (event: StorageEvent) => {
       if (event.key !== SEND_DRAFT_STORAGE_KEY) return;
       if (phaseRef.current === "submitting" || phaseRef.current === "confirmed") return;
@@ -384,7 +386,7 @@ export function SendForm() {
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [publicKey, tabId]);
+  }, [publicKey, watchOnly, tabId]);
 
   // Picking a contact fills the full address. The nickname is a label
   // only; review still shows the whole destination for checking.
@@ -709,7 +711,7 @@ export function SendForm() {
 
   // Persist non-secret draft fields while editing.
   useEffect(() => {
-    if (!publicKey || hydratedAccountRef.current !== publicKey) return;
+    if (!publicKey || watchOnly || hydratedAccountRef.current !== publicKey) return;
     if (phase !== "editing") return;
 
     const { assetCode, assetIssuer } = parseAssetKey(assetKey);
@@ -740,7 +742,7 @@ export function SendForm() {
         text: saved.message,
       });
     }
-  }, [publicKey, phase, destination, assetKey, amount, memo, tabId]);
+  }, [publicKey, watchOnly, phase, destination, assetKey, amount, memo, tabId]);
 
   /**
    * Re-resolve a confirmed federated destination and compare against what
@@ -999,6 +1001,14 @@ export function SendForm() {
   const discardDraft = () => {
     reset();
   };
+
+  // Switching to a watch-only account must not carry over a half-filled form.
+  useEffect(() => {
+    if (!watchOnly) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clear in-memory form when switching to watch-only
+    reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when watch-only becomes active
+  }, [watchOnly]);
 
   if (watchOnly) {
     return (

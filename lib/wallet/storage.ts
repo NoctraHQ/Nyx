@@ -207,8 +207,13 @@ export function deleteKeystore(): void {
  * privacy risk in showing them while locked, and the primary purpose of
  * watch-only mode is to monitor balances/history without unlocking. Hiding
  * them when locked would defeat that purpose. The Header therefore shows a
- * persistent count of watched accounts regardless of lock state, while the
- * full entry list and balances remain available without a password.
+ * persistent count of watched accounts regardless of lock state, and the full
+ * entry list stays visible and editable on /status without a password.
+ *
+ * Activation follows the protected-route invariant (issue #21): read-only
+ * balances/history for an active watch-only entry are shown only while the
+ * owned wallet is unlocked, because protected routes render nothing while
+ * locked. Locking clears the active selection; the entries themselves remain.
  */
 /** localStorage key holding the watch-only account entries (public keys only). */
 export const WATCH_ONLY_STORAGE_KEY = "nyx.watchonly.v1";
