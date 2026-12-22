@@ -187,6 +187,8 @@ export interface Sep10TokenClaims {
   /** Expiry, seconds since epoch. */
   exp?: number;
   iss?: string;
+  /** Issued-at, seconds since epoch. */
+  iat?: number;
 }
 
 /**
@@ -209,6 +211,7 @@ export function decodeTokenClaims(token: string): Sep10TokenClaims | null {
       sub: typeof claims.sub === "string" ? claims.sub : undefined,
       exp: typeof claims.exp === "number" ? claims.exp : undefined,
       iss: typeof claims.iss === "string" ? claims.iss : undefined,
+      iat: typeof claims.iat === "number" ? claims.iat : undefined,
     };
   } catch {
     return null;
@@ -327,6 +330,7 @@ export function validateChallengeTx(
   if (minTime && nowSeconds + CLOCK_SKEW_SECONDS < minTime) {
     refuse("challenge is not yet valid");
   }
+  if (minTime && minTime > maxTime) refuse("challenge timebounds are inverted");
   if (maxTime - nowSeconds > MAX_CHALLENGE_LIFETIME_SECONDS) {
     refuse("challenge timebounds are implausibly far in the future");
   }
@@ -339,8 +343,9 @@ export function validateChallengeTx(
   if (first.source !== account) refuse("first operation is not from your account");
   if (first.name !== `${config.homeDomain} auth`) refuse("unexpected home domain");
   const nonce = first.value ? new TextDecoder().decode(first.value) : "";
-  // SEP-10 nonce: base64-encoded 48 random bytes => 64 base64 characters.
-  if (!/^[A-Za-z0-9+/]{64}$/.test(nonce) && !/^[A-Za-z0-9+/]{63}=$/.test(nonce)) {
+  // SEP-10 nonce: base64-encoded 48 random bytes => exactly 64 base64
+  // characters with no padding (a padded 63-char value is only 47 bytes).
+  if (!/^[A-Za-z0-9+/]{64}$/.test(nonce)) {
     refuse("malformed challenge nonce");
   }
 
@@ -352,6 +357,9 @@ export function validateChallengeTx(
     }
     if (op.source !== config.signingKey) refuse("extra operation is not from the anchor");
     if (op.name === "web_auth_domain") {
+      // Exactly one binding operation: a duplicate could make different
+      // verifiers read different hosts from the same challenge.
+      if (sawWebAuthDomain) refuse("duplicate web_auth_domain operation");
       sawWebAuthDomain = true;
       if (!op.value || new TextDecoder().decode(op.value) !== endpoint.hostname) {
         refuse("web_auth_domain does not match the allowlisted endpoint");
@@ -544,6 +552,32 @@ export async function authenticateWithAnchor(
     }
   }
   const nowSeconds = Math.floor(nowMs() / 1000);
+  if (claims?.iss) {
+    // Bind the token to the allowlisted anchor: SEP-10 issuers identify
+    // themselves by web-auth endpoint or home domain. A token minted by
+    // someone else must not be cached or used for this anchor.
+    const expectedIssuers = new Set([
+      endpoint.origin,
+      endpoint.toString(),
+      config.homeDomain,
+      `https://${config.homeDomain}`,
+    ]);
+    if (!expectedIssuers.has(claims.iss)) {
+      throw new AnchorAuthError(
+        "token_issuer_mismatch",
+        "The anchor issued a token from an unexpected issuer, so Nyx refused it."
+      );
+    }
+  }
+  if (
+    claims?.iat !== undefined &&
+    claims.iat > nowSeconds + CLOCK_SKEW_SECONDS
+  ) {
+    throw new AnchorAuthError(
+      "token_not_yet_valid",
+      "The anchor issued a token dated in the future, so Nyx refused it."
+    );
+  }
   if (claims?.exp !== undefined && claims.exp <= nowSeconds) {
     throw new AnchorAuthError(
       "token_expired",

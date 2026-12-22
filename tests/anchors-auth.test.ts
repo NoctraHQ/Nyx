@@ -67,6 +67,8 @@ interface ChallengeOptions {
   extraPayment?: boolean;
   homeDomain?: string;
   clientAccount?: string;
+  nonceBytes?: number;
+  duplicateWebAuthDomain?: boolean;
 }
 
 function buildChallenge(opts: ChallengeOptions = {}): string {
@@ -88,7 +90,7 @@ function buildChallenge(opts: ChallengeOptions = {}): string {
     builder.addOperation(
       Operation.manageData({
         name: `${opts.homeDomain ?? config.homeDomain} auth`,
-        value: Buffer.alloc(48, 7).toString("base64"),
+        value: Buffer.alloc(opts.nonceBytes ?? 48, 7).toString("base64"),
         source: opts.clientAccount ?? ACCOUNT,
       })
     );
@@ -100,6 +102,15 @@ function buildChallenge(opts: ChallengeOptions = {}): string {
       source: source.publicKey(),
     })
   );
+  if (opts.duplicateWebAuthDomain) {
+    builder.addOperation(
+      Operation.manageData({
+        name: "web_auth_domain",
+        value: "auth.anchor.example",
+        source: source.publicKey(),
+      })
+    );
+  }
   if (opts.extraPayment) {
     builder.addOperation(
       Operation.bumpSequence({ bumpTo: "1", source: source.publicKey() })
@@ -141,6 +152,8 @@ describe("challenge validation refuses before signing (#56)", () => {
     ["wrong source", { source: otherKey }],
     ["wrong home domain", { homeDomain: "evil.example" }],
     ["challenge for another account", { clientAccount: otherKey.publicKey() }],
+    ["47-byte padded nonce", { nonceBytes: 47 }],
+    ["duplicate web_auth_domain", { duplicateWebAuthDomain: true }],
   ] as Array<[string, ChallengeOptions]>)("refuses: %s", async (_label, opts) => {
     const challenge = buildChallenge(opts);
     expect(() =>
@@ -289,6 +302,52 @@ describe("token handling (#56)", () => {
         useTokenCache: false,
       })
     ).rejects.toMatchObject({ code: "token_expired" });
+  });
+
+  it("refuses a token from an unexpected issuer", async () => {
+    await expect(
+      authenticateWithAnchor(config, ACCOUNT, {
+        fetchFn: authFetch(
+          buildChallenge(),
+          jwt({ sub: ACCOUNT, exp: NOW_S + 600, iss: "https://evil.example" })
+        ) as never,
+        sign: signAsClient,
+        now: () => NOW_MS,
+        useTokenCache: false,
+      })
+    ).rejects.toMatchObject({ code: "token_issuer_mismatch" });
+  });
+
+  it("accepts a token issued by the allowlisted endpoint", async () => {
+    const token = await authenticateWithAnchor(config, ACCOUNT, {
+      fetchFn: authFetch(
+        buildChallenge(),
+        jwt({
+          sub: ACCOUNT,
+          exp: NOW_S + 600,
+          iss: "https://auth.anchor.example",
+          iat: NOW_S,
+        })
+      ) as never,
+      sign: signAsClient,
+      now: () => NOW_MS,
+      useTokenCache: false,
+    });
+    expect(token).toContain(".");
+  });
+
+  it("refuses a token dated in the future beyond clock skew", async () => {
+    await expect(
+      authenticateWithAnchor(config, ACCOUNT, {
+        fetchFn: authFetch(
+          buildChallenge(),
+          jwt({ sub: ACCOUNT, exp: NOW_S + 3600, iat: NOW_S + 3600 })
+        ) as never,
+        sign: signAsClient,
+        now: () => NOW_MS,
+        useTokenCache: false,
+      })
+    ).rejects.toMatchObject({ code: "token_not_yet_valid" });
   });
 
   it("caches in memory by origin + account and honours expiry", async () => {
