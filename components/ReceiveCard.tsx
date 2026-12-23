@@ -18,6 +18,7 @@ import { addressFingerprint, copyText } from "../lib/clipboard";
 import { friendlyErrorMessage } from "../lib/errors";
 import { deriveAccountLifecycle } from "../lib/stellar/lifecycle";
 import { ESTIMATED_BASE_RESERVE_STROOPS } from "../lib/stellar/reserves";
+import { PaymentRequestPanel } from "./PaymentRequestPanel";
 
 /**
  * Receive screen: public key, copy button, and a QR code in the brand rose
@@ -186,8 +187,12 @@ export function ReceiveCard() {
           className="mb-4 rounded-xl border border-blush-200 bg-blush-50 dark:border-blush-800 dark:bg-blush-900 px-4 py-3 text-start"
           role={lifecycle.state === "merged-closed" ? "alert" : "status"}
         >
-          <p className="text-sm font-medium text-ink dark:text-ink-dark">{lifecycle.headline}</p>
-          <p className="mt-1 text-sm text-dim dark:text-dim-dark">{lifecycle.description}</p>
+          <p className="text-sm font-medium text-ink dark:text-ink-dark">
+            {lifecycle.headline}
+          </p>
+          <p className="mt-1 text-sm text-dim dark:text-dim-dark">
+            {lifecycle.description}
+          </p>
           <p className="mt-1 text-sm text-dim dark:text-dim-dark">{lifecycle.action}</p>
           {lifecycle.minimumStartingBalance && (
             <p className="mt-2 text-xs text-dim dark:text-dim-dark">
@@ -233,9 +238,13 @@ export function ReceiveCard() {
         />
       </div>
       {accountLabel && (
-        <p className="mb-1 text-sm font-semibold text-ink dark:text-ink-dark">{accountLabel}</p>
+        <p className="mb-1 text-sm font-semibold text-ink dark:text-ink-dark">
+          {accountLabel}
+        </p>
       )}
-      <p className="mt-4 break-all font-mono text-xs text-ink dark:text-ink-dark">{publicKey}</p>
+      <p className="mt-4 break-all font-mono text-xs text-ink dark:text-ink-dark">
+        {publicKey}
+      </p>
       <AddressFingerprint address={publicKey} className="mt-4 text-left" />
       <p className="mt-3 text-xs text-dim dark:text-dim-dark">
         Verify fingerprint{" "}
@@ -245,7 +254,11 @@ export function ReceiveCard() {
         after pasting — if it differs, something swapped your clipboard.
       </p>
       <div className="mt-4 flex flex-wrap justify-center gap-3">
-        <CopyButton value={publicKey} label={t("receive.copyAddress")} copiedLabel={t("receive.copied")} />
+        <CopyButton
+          value={publicKey}
+          label={t("receive.copyAddress")}
+          copiedLabel={t("receive.copied")}
+        />
         <Button variant="secondary" onClick={() => void share()}>
           {copied ? "Copied!" : canShare ? "Share address" : "Copy to share"}
         </Button>
@@ -270,10 +283,9 @@ export function ReceiveCard() {
         </p>
       )}
       <p className="mt-2 text-xs text-dim dark:text-dim-dark">
-        Nyx tries to clear the copied address after 60 seconds if your
-        clipboard still holds it and your browser allows checking. Clipboard
-        managers and sync to other devices may keep their own copy, so
-        clearing is best-effort, not guaranteed.
+        Nyx tries to clear the copied address after 60 seconds if your clipboard still
+        holds it and your browser allows checking. Clipboard managers and sync to other
+        devices may keep their own copy, so clearing is best-effort, not guaranteed.
       </p>
       {snapshot.state === "offline" && (
         <p
@@ -285,6 +297,7 @@ export function ReceiveCard() {
           — the funds will show once you are back online.
         </p>
       )}
+      <PaymentRequestPanel publicKey={publicKey} balances={balances} />
       <p className="mt-5 rounded-xl bg-blush-100 px-4 py-3 text-xs text-ink">
         {t("receive.stellarOnlyWarning")}
       </p>

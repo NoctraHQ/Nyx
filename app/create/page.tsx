@@ -24,6 +24,8 @@ import { estimatePasswordStrength } from "../../lib/wallet/password-strength";
 import { friendlyErrorMessage } from "../../lib/errors";
 import { recordBackupConfirmed } from "../../lib/wallet/security-log";
 import { BackupVerification } from "../../components/BackupVerification";
+import { ImportAccountPanel } from "../../components/ImportAccountPanel";
+import { classifyImportSecret } from "../../lib/accounts/import-account";
 import {
   saveBackupVerification,
   type BackupVerificationStatus,
@@ -157,15 +159,27 @@ export default function CreateWalletPage() {
 
   const fieldErrors: { fieldId: string; message: string }[] = [];
   if (submitAttempted && mode === "import" && !isValidSecretKey(importValue.trim())) {
-    fieldErrors.push({ fieldId: "create-secret-key", message: "Enter a valid Stellar secret key (starts with S, 56 characters)." });
+    fieldErrors.push({
+      fieldId: "create-secret-key",
+      message: "Enter a valid Stellar secret key (starts with S, 56 characters).",
+    });
   }
   if (submitAttempted && password.length < MIN_PASSWORD_LENGTH) {
-    fieldErrors.push({ fieldId: "create-password", message: `Choose a password of at least ${MIN_PASSWORD_LENGTH} characters.` });
+    fieldErrors.push({
+      fieldId: "create-password",
+      message: `Choose a password of at least ${MIN_PASSWORD_LENGTH} characters.`,
+    });
   }
   if (submitAttempted && confirmPassword !== password) {
-    fieldErrors.push({ fieldId: "create-confirm-password", message: "The two passwords do not match." });
+    fieldErrors.push({
+      fieldId: "create-confirm-password",
+      message: "The two passwords do not match.",
+    });
   } else if (submitAttempted && confirmPassword.length < MIN_PASSWORD_LENGTH) {
-    fieldErrors.push({ fieldId: "create-confirm-password", message: `Confirm your password (at least ${MIN_PASSWORD_LENGTH} characters).` });
+    fieldErrors.push({
+      fieldId: "create-confirm-password",
+      message: `Confirm your password (at least ${MIN_PASSWORD_LENGTH} characters).`,
+    });
   }
 
   useEffect(() => {
@@ -256,9 +270,14 @@ export default function CreateWalletPage() {
             className="font-medium text-blush-500 hover:text-blush-600"
             onClick={() => router.replace("/unlock")}
           >
-            {walletStatus === "damaged" ? `Go to recovery ${arrow}` : `${t("create.goToUnlock")} ${arrow}`}
+            {walletStatus === "damaged"
+              ? `Go to recovery ${arrow}`
+              : `${t("create.goToUnlock")} ${arrow}`}
           </button>
-          <label htmlFor="create-replace-acknowledged" className="mt-3 flex items-start gap-2 text-sm text-ink dark:text-ink-dark">
+          <label
+            htmlFor="create-replace-acknowledged"
+            className="mt-3 flex items-start gap-2 text-sm text-ink dark:text-ink-dark"
+          >
             <input
               id="create-replace-acknowledged"
               type="checkbox"
@@ -301,7 +320,9 @@ export default function CreateWalletPage() {
       {stage === "backup" && publicKey && secretKey && (
         <Card>
           <CardTitle>{t("create.backupTitle")}</CardTitle>
-          <p className="text-sm text-ink dark:text-ink-dark">{t("create.backupWarning")}</p>
+          <p className="text-sm text-ink dark:text-ink-dark">
+            {t("create.backupWarning")}
+          </p>
           <ReadOnlyField
             label={t("create.publicKeyLabel")}
             value={publicKey}
@@ -318,7 +339,10 @@ export default function CreateWalletPage() {
               danger
             />
           </div>
-          <label htmlFor="create-backup-confirmed" className="mt-4 flex items-start gap-2 text-sm text-ink dark:text-ink-dark">
+          <label
+            htmlFor="create-backup-confirmed"
+            className="mt-4 flex items-start gap-2 text-sm text-ink dark:text-ink-dark"
+          >
             <input
               id="create-backup-confirmed"
               type="checkbox"
@@ -363,7 +387,12 @@ export default function CreateWalletPage() {
               : t("create.passwordTitleImport")}
           </CardTitle>
           {mode === "import" && (
-            <p className="mb-4 text-sm text-dim dark:text-dim-dark">{t("create.importIntro")}</p>
+            <div className="mb-4">
+              <p className="mb-3 text-sm text-dim dark:text-dim-dark">
+                {t("create.importIntro")}
+              </p>
+              <ImportAccountPanel guidanceOnly />
+            </div>
           )}
           {mode === "import" && (
             <div className="mb-4">
@@ -377,7 +406,15 @@ export default function CreateWalletPage() {
                 dir="ltr"
                 value={importValue}
                 onChange={(e) => setImportValue(e.target.value)}
-                error={importError ?? (submitAttempted && !isValidSecretKey(importValue.trim()) ? t("create.invalidSecretKey") : undefined)}
+                error={
+                  importError ??
+                  (importValue &&
+                  classifyImportSecret(importValue).kind !== "valid-format"
+                    ? classifyImportSecret(importValue).message
+                    : submitAttempted && !isValidSecretKey(importValue.trim())
+                      ? t("create.invalidSecretKey")
+                      : undefined)
+                }
                 hint={t("create.secretKeyHint")}
                 autoComplete="off"
                 spellCheck={false}
@@ -398,7 +435,11 @@ export default function CreateWalletPage() {
                 id="create-password"
                 label={t("create.passwordLabel")}
                 required
-                error={submitAttempted && password.length < MIN_PASSWORD_LENGTH ? t("create.passwordTooShort", { minLength: MIN_PASSWORD_LENGTH }) : undefined}
+                error={
+                  submitAttempted && password.length < MIN_PASSWORD_LENGTH
+                    ? t("create.passwordTooShort", { minLength: MIN_PASSWORD_LENGTH })
+                    : undefined
+                }
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 hint={`Nyx asks for this password to encrypt your wallet in this browser, and cannot reset it for you. Support will never ask for it or your secret key. At least ${MIN_PASSWORD_LENGTH} characters. If you forget it, only your secret key backup can restore access, with a new password.`}
@@ -427,10 +468,20 @@ export default function CreateWalletPage() {
               }
               autoComplete="new-password"
             />
-            {error && <p className="text-sm text-danger dark:text-danger-dark">{error}</p>}
+            {error && (
+              <p className="text-sm text-danger dark:text-danger-dark">{error}</p>
+            )}
             <div className="flex gap-3">
               {mode === "import" && (
-                <Button type="button" variant="secondary" onClick={() => setStage("choice")}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setImportValue("");
+                    setImportError(null);
+                    setStage("choice");
+                  }}
+                >
                   {t("create.back")}
                 </Button>
               )}
@@ -490,19 +541,26 @@ function ReadOnlyField({
         <code
           dir="ltr"
           className={`flex-1 break-all rounded-xl border bg-blush-50 dark:bg-blush-900 p-3 font-mono text-xs ${
-            danger ? "border-danger/40 text-danger dark:text-danger-dark" : "border-blush-200 dark:border-blush-800 text-ink dark:text-ink-dark"
+            danger
+              ? "border-danger/40 text-danger dark:text-danger-dark"
+              : "border-blush-200 dark:border-blush-800 text-ink dark:text-ink-dark"
           }`}
         >
           {value}
         </code>
         {copyable && (
-          <CopyButton value={value} label={copyLabel} copiedLabel={copiedLabel} variant="ghost" />
+          <CopyButton
+            value={value}
+            label={copyLabel}
+            copiedLabel={copiedLabel}
+            variant="ghost"
+          />
         )}
       </div>
       {danger && (
         <p className="mt-1 text-xs text-dim dark:text-dim-dark">
-          No copy button on purpose: clipboard managers and sync services can
-          retain copied secrets. Write this key down somewhere safe instead.
+          No copy button on purpose: clipboard managers and sync services can retain
+          copied secrets. Write this key down somewhere safe instead.
         </p>
       )}
     </div>
@@ -535,7 +593,9 @@ function StrengthMeter({
                 />
               ))}
             </div>
-            <span className="text-xs font-medium text-dim dark:text-dim-dark">{strengthText}</span>
+            <span className="text-xs font-medium text-dim dark:text-dim-dark">
+              {strengthText}
+            </span>
           </div>
           {suggestions.length > 0 && (
             <ul className="mt-1.5 list-disc space-y-0.5 ps-4 text-xs text-dim dark:text-dim-dark">

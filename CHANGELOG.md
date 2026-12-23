@@ -24,6 +24,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Unicode passwords, and asserts one indistinct generic failure with no
   secret material in errors. Current fail-open gaps are pinned as tests and
   reported in `docs/testing-checklist.md` §38 for maintainer follow-up.
+- **Import UI contract, SEP-7-style payment requests, destination
+  preflight, and trustline risk signals** (#31, #37, #38, #46): gated
+  import flow with sweep-first safety copy and a documented
+  maintainer-layer interface/mock (no secret storage in the UI layer);
+  strict `web+stellar:pay` parser/generator with consent review before
+  prefill; read-only destination preflight (trustline, authorisation,
+  headroom, issuer flags) with stale-result invalidation; and
+  plain-language trustline risk checklist from issuer flags. All
+  read-only or UI-only — no keystore/session, signing, or transaction
+  builder changes.
 - **SEP-1 anchor discovery** (`lib/anchors/toml.ts`): allowlist-only HTTPS
   fetch of `/.well-known/stellar.toml` with size, timeout, and redirect
   bounds, and a bounded hand-rolled parser that validates the SEP-1 subset

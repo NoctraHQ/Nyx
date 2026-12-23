@@ -957,3 +957,85 @@ explicit "valuation is testnet-only" state rather than invented numbers.
   a reviewed source for mainnet without touching the valuation math or UI.
 - Display precision and the sum-of-rounded-rows rule are pinned by
   `tests/valuation.test.ts`.
+
+## Import-existing-account UI contract (#31)
+
+The import UI layer (`components/ImportAccountPanel.tsx`,
+`lib/accounts/import-account.ts`) never stores, logs, derives from, or
+transmits a secret. It classifies format locally (empty, pasted public
+key, muxed address, invalid format, invalid checksum, valid format —
+never echoing the input) and otherwise delegates to the maintainer-owned
+wallet layer through this interface:
+
+```ts
+interface ImportAccountService {
+  inspect(secret: string, opts?: { signal?: AbortSignal }): Promise<InspectResult>;
+  importAccount(secret: string, opts?: { signal?: AbortSignal }): Promise<ImportResult>;
+}
+```
+
+`InspectResult` reports the account state the maintainer layer found on
+the configured network — funded, unfunded, merged/closed, duplicate of
+an account already in Nyx, or wrong-network (a secret key carries no
+network, so this is decided by lookup, not by the key) — plus the public
+key only. Error taxonomy: `invalid_format`, `public_key_pasted`,
+`duplicate_account`, `wrong_network`, `unfunded_account`,
+`merged_or_closed`, `maintainer_layer_unavailable`, `auto_locked`,
+`unknown`. The shipped mock (`createMockImportAccountService`) is gated:
+by default every call fails `maintainer_layer_unavailable`, so the UI
+cannot complete an import without the maintainer layer and there is no
+client-side secret-storage shortcut. The sweep-to-a-fresh-account
+alternative is presented before the secret field. The field is masked,
+`autocomplete=off`, and cleared on navigation, unmount, and auto-lock.
+Post-import guidance covers backup verification, trustline discovery,
+and history expectations. Secret import, encryption, and signing remain
+maintainer-only (`lib/wallet/keystore.ts`, `lib/wallet/session.ts`
+untouched).
+
+## SEP-0007-style payment requests (#37)
+
+`lib/stellar/payment-request.ts` is a UI-free strict parser/generator for
+`web+stellar:pay` URIs. Supported subset: `destination`, `amount`,
+`asset_code` + `asset_issuer`, `memo` + `memo_type`
+(`MEMO_TEXT|MEMO_ID|MEMO_HASH|MEMO_RETURN`), `msg`, `origin_domain`, and
+`network_passphrase`. Deviations from SEP-0007, all fail-closed:
+unknown or duplicate parameters are rejected (not ignored); `tx`,
+`callback`, and `signature` are rejected outright (pay-only, no signing
+handoff, unverified origin claims are labelled as such); a
+`network_passphrase` naming anything but the testnet passphrase is
+rejected; amounts are positive, at most 7 decimal places, parsed to
+BigInt stroops with no floats or exponent notation; raw whitespace,
+control characters, fragments, and malformed percent-encoding are
+rejected; the generator percent-encodes deterministically (space is
+`%20`, never `+`) so copy-link and QR encode byte-identical URIs, and
+URIs too long for QR degrade to copy-link only. Opening a link never
+auto-submits or opens signing: the send page shows a consent review
+marking every prefilled field as externally supplied, with the full
+asset issuer expandable, and only populates the editable send form after
+explicit confirmation. Malformed links fail with a plain-language reason
+and an empty form.
+
+## Destination preflight and trustline risk signals (#38, #46)
+
+`lib/stellar/preflight.ts` performs read-only Horizon lookups before
+send review and classifies each check blocking / warning / ok /
+could-not-verify: destination existence, trustline presence and
+authorisation (frozen vs maintain-liabilities-only are distinct),
+trustline limit headroom in BigInt stroops, issuer flags
+(auth-required/revocable/clawback), own-account and issuer-as-destination
+cases, and memo-recommended heuristics. 404, 429, and 5xx map to
+different states; a Horizon outage is an explicit could-not-verify
+warning, never a silent pass. Results are fingerprinted to the exact
+inputs and guarded by a monotonic token, so editing any checked field
+invalidates the verdict immediately and a slow response for destination
+A cannot change destination B's verdict. No transaction building or
+signing is touched.
+
+`lib/stellar/trustline-risk.ts` derives plain-language risk signals
+(info / caution / high / unknown) from issuer flags (auth required,
+revocable, immutable, clawback), issuer existence, home-domain presence,
+and the user's trustline authorisation/clawback state. Severity is a
+pure tested function; missing or partial Horizon data maps to unknown,
+never to safe; native XLM renders no issuer signals; signals carry a
+freshness timestamp and refresh read-only. Copy explains consequences
+without legal or financial advice and never implies endorsement.

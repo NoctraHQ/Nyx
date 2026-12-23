@@ -1671,3 +1671,35 @@ not fixed in this PR):
 Manual mutation check: weaken any `rejects.toBeInstanceOf(WalletPasswordError)`
 assertion in the matrix and confirm the case fails. The full suite plus this
 matrix stays fast (low-iteration KDF, no network).
+## 39. Import, payment requests, preflight, trustline risk (#31, #37, #38, #46)
+
+- [ ] **Import (#31):** from create and unlock, the sweep-to-fresh-account
+      alternative appears before the secret field; the field is masked,
+      paste warnings show, and public-key / bad-format / bad-checksum
+      inputs give distinct errors without echoing the secret. Navigating
+      away or auto-locking clears the field. With the gated mock the UI
+      cannot complete an import. Mobile paste (390×844) and screen-reader
+      labels verified. Manual testnet: maintainer-wired import of a
+      funded, an unfunded, and a merged account shows the matching state.
+- [ ] **Payment requests (#37):** on receive, generate native and
+      custom-asset requests; copy-link and QR decode to byte-identical
+      URIs. Open each in a fresh tab/profile: every prefilled field is
+      marked externally supplied, full issuer is expandable, the form is
+      populated only after confirmation, fields stay editable, and
+      nothing auto-submits. Hostile links (duplicate/unknown params,
+      bad checksum, exponent/zero amount, oversized memo, non-testnet
+      passphrase) fail closed with an empty form. Complete one testnet
+      payment from a confirmed request.
+- [ ] **Preflight (#38):** testnet matrix — funded/unfunded destination,
+      custom asset with/without trustline, frozen trustline,
+      auth-required issuer, amount equal to and above trustline headroom,
+      own account, issuer as destination. Editing destination/asset/
+      amount/memo invalidates the verdict until re-checked; blocking
+      verdicts prevent review. Horizon outage (offline) shows
+      could-not-verify, never a pass.
+- [ ] **Trustline risk (#46):** flagged testnet issuers (auth-required,
+      revocable, clawback, immutable, merged issuer) show the documented
+      severity and consequences in the trustline manager for both a
+      proposed and an existing trustline; a frozen trustline is visibly
+      distinguished; native XLM shows no issuer panel; offline refresh
+      shows could-not-verify with freshness labelling.

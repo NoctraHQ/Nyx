@@ -45,6 +45,31 @@ vi.mock("../../lib/stellar/draft", async (importOriginal) => {
   };
 });
 
+vi.mock("../../lib/stellar/preflight", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/stellar/preflight")>();
+  return {
+    ...actual,
+    runPreflight: vi.fn(async (input) => ({
+      status: "ok" as const,
+      checks: [],
+      fingerprint: actual.preflightFingerprint(input),
+    })),
+    PreflightRunner: class {
+      cancel() {}
+      async run(input: Parameters<typeof actual.preflightFingerprint>[0]) {
+        return {
+          stale: false as const,
+          result: {
+            status: "ok" as const,
+            checks: [],
+            fingerprint: actual.preflightFingerprint(input),
+          },
+        };
+      }
+    },
+  };
+});
+
 function baseWallet() {
   return {
     publicKey: SENDER_PUBLIC_KEY,

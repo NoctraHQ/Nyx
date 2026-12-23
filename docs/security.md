@@ -473,10 +473,10 @@ endpoint, or anchor URL appears; an allowlist fails closed.
 
 Cacheable, and nothing else:
 
-| Kind   | Match                                                                                              | Strategy                                  |
-| ------ | -------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| static | same-origin `GET`, no query/hash, path under `/_next/static/` or `/icons/`                         | cache-first (content-hashed, immutable)   |
-| static | `/manifest.webmanifest`, `/icon.svg`, `/offline.html`                                              | cache-first; `offline.html` precached     |
+| Kind   | Match                                                                                                              | Strategy                                      |
+| ------ | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| static | same-origin `GET`, no query/hash, path under `/_next/static/` or `/icons/`                                         | cache-first (content-hashed, immutable)       |
+| static | `/manifest.webmanifest`, `/icon.svg`, `/offline.html`                                                              | cache-first; `offline.html` precached         |
 | shell  | same-origin `GET` **navigation**, no query/hash, path in the fixed list of app routes (`/`, `/unlock`, `/send`, …) | network-first; cache is offline fallback only |
 
 A response is stored only when it is a same-origin (`type: "basic"`) `200`,
@@ -696,6 +696,26 @@ background signing exists in the design. Before any live transport ships,
 maintainers must wire the signer seam, review the CSP/`frame-ancestors`
 posture so Nyx cannot be iframed by a dApp, and keep it testnet-only —
 all flagged in the ADR, none changed by the prototype.
+
+### Import UI, payment-request links, preflight, trustline risk (#31, #37, #38, #46)
+
+- **Import (#31):** the UI layer never persists, logs, or transmits a
+  secret and cannot complete an import without the maintainer-owned
+  wallet layer (gated mock fails closed). The sweep-to-fresh-account
+  alternative is shown first because an imported key may already be
+  exposed elsewhere; only import on a trusted device.
+- **Payment-request links (#37):** attacker-crafted `web+stellar:pay`
+  links are parsed strictly (allow-listed parameters, duplicates and
+  unknown fields rejected, testnet passphrase only) and land on a consent
+  review that marks every prefilled field as externally supplied. A link
+  never auto-submits, auto-opens signing, or populates the send form
+  without explicit confirmation; `origin_domain` is an unverified claim.
+- **Preflight and risk signals (#38, #46):** read-only Horizon checks
+  only. Unknown or unverifiable state is shown as unknown /
+  could-not-verify, never as safe; severity copy explains consequences
+  (for example, an issuer with clawback and revocable authorisation can
+  freeze or claw back the asset) without implying endorsement of any
+  asset or issuer.
 
 ## Security status
 
