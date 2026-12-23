@@ -63,10 +63,10 @@ which the pure-logic tests do not cover.
       otherwise drops below the minimum reserve after completing steps, the
       checklist re-appears on next dashboard load with the funded step back
       to pending.
-The release procedure that uses this checklist is
-[docs/release.md](release.md). Run the manual steps below and record results
-in the release PR. Automated coverage is listed in `tests/` and `e2e/` (see
-[docs/e2e-playwright.md](e2e-playwright.md)).
+      The release procedure that uses this checklist is
+      [docs/release.md](release.md). Run the manual steps below and record results
+      in the release PR. Automated coverage is listed in `tests/` and `e2e/` (see
+      [docs/e2e-playwright.md](e2e-playwright.md)).
 
 ## Regression matrix
 
@@ -411,7 +411,6 @@ Known gap pinned by the suite: `isValidAmount` has no upper bound, so
 amounts above int64-max stroops pass validation and only fail inside the
 SDK operation builder. Proposed for maintainer review.
 
-
 ## 13. Sensitive-field clearing
 
 - [ ] On **/unlock**, enter a password and switch to another tab; returning
@@ -426,6 +425,7 @@ SDK operation builder. Proposed for maintainer review.
       from `unlocked` to `locked`, or wallet logout, clears sensitive state.
 - [ ] Clearing sensitive values does not submit a form or erase unrelated
       UI state.
+
 ## 13. StreamPay companion (read-only stream viewer)
 
 Requires a deployment configured with `NEXT_PUBLIC_STREAMPAY_CONTRACT_ID`
@@ -567,7 +567,6 @@ go; asset search must only ever call the configured Horizon `/assets`.
 - [ ] Playwright harness: see docs/e2e-playwright.md — `@playwright/test`
       1.66.0 exact-pinned (maintainer-approved, Chromium only, no CI
       change in this PR); suite passes 3× locally with failure artefacts.
-
 
 ## 18. Orderbook viewer (issue #48, read-only)
 
@@ -774,6 +773,7 @@ below is the live testnet check those fixtures cannot do.
 - [ ] Confirm corrupted storage and old over-limit templates are ignored safely.
 - [ ] Confirm storage quota failures show a user-visible error.
 - [ ] Delete a saved template and verify it is removed from local storage.
+
 ## 26. Dashboard accessibility audit (WCAG 2.2 AA, issue #75 / backlog #14)
 
 Scope: dashboard screen (`app/page.tsx`, `app/layout.tsx`, `app/globals.css`,
@@ -838,6 +838,7 @@ separate follow-up audit.
       copy/refresh outcomes, and error alerts.
 - [ ] Resize to 320px / 200% zoom → no horizontal overflow, controls remain
       reachable and ≥44px tall.
+
 ## 27. Accessibility: reduced motion, forced colors, focus (issue #143)
 
 Automated coverage: `tests/anchor-ledger.test.ts` and
@@ -897,6 +898,7 @@ the manual pass below on a mobile browser (HTTPS or `localhost`):
       the user to paste the address instead.
 - [ ] Standalone PWA mode (installed to home screen): camera opens inline
       (`playsInline`) and stops cleanly on close/success.
+
 ## 26. Anchor receipt (issue #127)
 
 - [ ] Generate a receipt from a local anchor record and confirm that it contains the anchor, transaction ID, direction, asset, amount, status history, network, and available transaction hash.
@@ -905,6 +907,7 @@ the manual pass below on a mobile browser (HTTPS or `localhost`):
 - [ ] Confirm a missing transaction hash does not produce an explorer link.
 - [ ] Confirm testnet receipts clearly state they have no monetary value.
 - [ ] Confirm clipboard failure presents selectable text for manual copying.
+
 ## 26. Price history (issue #117)
 
 - [ ] Load a trusted asset's Horizon trade aggregations for hourly and
@@ -920,6 +923,7 @@ the manual pass below on a mobile browser (HTTPS or `localhost`):
 - [ ] Change asset and resolution and verify the previous request is
       cancelled, new data is fetched, and previous data is marked stale
       while loading and after a fetch error.
+
 ## 26. Payment receipt (issue #112)
 
 - [ ] Complete a testnet payment and verify the receipt matches the confirmed review values: destination, asset and issuer, amount, memo (when present), fee, network, hash, timestamp, and explorer link.
@@ -929,6 +933,7 @@ the manual pass below on a mobile browser (HTTPS or `localhost`):
 - [ ] If clipboard access is unavailable, the page displays selectable receipt text with instructions to copy it manually.
 - [ ] Long issuer and memo values wrap without causing horizontal overflow on a narrow viewport.
 - [ ] Use **Send another** and verify the previous receipt is cleared.
+
 ## 18. Live incoming-payment watcher (issue #42)
 
 Automated coverage is `tests/watcher.test.ts` (fake transport: dedupe,
@@ -969,6 +974,7 @@ throwaway accounts (account A in Nyx, account B as sender).
 - [ ] Navigate between Dashboard, Send, Receive, Trustlines, and back:
       DevTools shows only one watcher operation-poll loop per account+network
       (no multiplied subscriptions).
+
 ## 19. Portfolio valuation display (issue #47)
 
 Automated coverage is `tests/valuation.test.ts` (rational/exponent price
@@ -995,6 +1001,7 @@ The manual pass below is the rendered UI against live testnet Horizon.
 - [ ] Switch network (`NEXT_PUBLIC_STELLAR_NETWORK=mainnet`, rebuild): the
       valuation card says mainnet pricing has not been reviewed and shows no
       stale testnet prices. Switch back: testnet prices reload fresh.
+
 ## 18. Pending-transaction tracker (issue #44)
 
 Automated coverage is `tests/tx-tracker.test.ts` (mocked Horizon responses for
@@ -1030,6 +1037,7 @@ and history reconciliation). Manual testnet pass below.
       account, destination, asset, stroops amount, timestamps, and poll state —
       no secret key, seed, password, session material, signed XDR, or builder
       output.
+
 ## 18. Resumable send drafts (issue #36)
 
 - [ ] **Reload mid-draft**: enter destination, asset, decimal amount (e.g.
@@ -1054,6 +1062,7 @@ and history reconciliation). Manual testnet pass below.
       updates the first tab into **editing** with a visible notice; drafting an
       untrusted asset or an unfunded/merged destination blocks **Review payment**
       with an inline explanation.
+
 ## 18. Connectivity and degraded-network UX (issue #80)
 
 Automated coverage is `tests/connectivity.test.ts` (probe classification,
@@ -1083,6 +1092,7 @@ uses DevTools → Network → Offline and throttling.
       stops until the tab is visible again.
 - [ ] Screen readers: state changes are announced via a polite live region,
       and keyboard focus is never moved by a connectivity change.
+
 ## 26. Anchor flow shell, recovery, and accessibility (issue #61)
 
 Automated coverage is `tests/anchors-flow.test.tsx` (neutral registry and
@@ -1480,7 +1490,9 @@ Manual spot-checks: direct URL while locked, lock while on page,
 unlock-then-lock in another tab, back/forward and bfcache restore after
 lock, reload while locked, corrupted session state, and a slow Horizon
 response arriving after lock — none may render or fetch sensitive data.
+
 ## 28. Recent DEX trades (issue #116)
+
 - [ ] **Trustlines** page → **Recent trades** lists trades newest first for
       XLM and one trusted asset, with exact amounts and the price labelled
       "counter per base".
@@ -1501,7 +1513,9 @@ response arriving after lock — none may render or fetch sensitive data.
 - [ ] If Horizon returns records Nyx cannot read, a red notice says how many
       were not shown and that the list may be incomplete. An all-skipped page
       does not claim the market is illiquid.
+
 ## 29. Anchor fee comparison (issue #123)
+
 - [ ] The component takes an injected data source and makes no network
       calls; it is covered by `tests/anchor-fees.test.ts` and
       `tests/components/anchor-fee-table.test.tsx`.
@@ -1518,6 +1532,7 @@ response arriving after lock — none may render or fetch sensitive data.
 - [ ] A disabled anchor shows "Disabled by anchor" in its own anchor cell, is
       dimmed and sorted last; an anchor with no `enabled` field says
       "Availability not advertised".
+
 ## 34. Liquidity-pool share positions (issue #50)
 
 Automated coverage is `tests/liquidity-pools.test.ts` (detection incl.
@@ -1551,6 +1566,7 @@ UI pass below remains open.
       still render with underlying marked unknown.
 - [ ] Confirm ordinary XLM/issued balances are unchanged and pool
       shares never appear as a spendable asset row.
+
 ## 35. Clipboard and secret-display hygiene (issue #22)
 
 Automated coverage: `tests/clipboard.test.ts` (helper success, denial,
@@ -1598,3 +1614,60 @@ permission behaviour the mocks cannot.
       long-press selection copies the full address without truncation.
 - [ ] **Screen reader:** with TalkBack/VoiceOver, copy success and failure
       are announced, and the fingerprint is reachable and readable.
+
+## 38. Keystore adversarial envelope matrix (issue #17)
+
+Automated coverage lives in `tests/keystore.test.ts`, describe block
+`adversarial envelope matrix (issue #17)`. Vectors are fixed synthetic seeds
+(`Keypair.fromRawEd25519Seed` with constant buffers) and never contain a
+real or mainnet secret. Iterations are lowered to 1,000 for speed; production
+uses 600,000. Run only this block with:
+
+```bash
+npx vitest run tests/keystore.test.ts -t "adversarial envelope matrix"
+```
+
+Envelope fields characterised from `lib/wallet/keystore.ts` (read-only) and
+how each mutation is expected to fail:
+
+| Envelope field                          | Tamper cases covered                                                                                                                                        | Expected failure                                                                                                                                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ciphertext` (includes 16-byte GCM tag) | Bit flip in every byte; truncation at 0, 1, half, tag-only, tag-minus-1, minus 1/8/15 bytes; empty; null; numeric; invalid base64; 256 KB oversized payload | `WalletPasswordError` (generic); storage shape rejects empty/null                                                                                                                               |
+| `salt`                                  | Bit flip in every byte; truncation to 0/1/8 bytes; empty; null; numeric; invalid base64; swapped from another wallet                                        | `WalletPasswordError` (derived key mismatches GCM tag)                                                                                                                                          |
+| `iv`                                    | Bit flip in every byte; truncation to 0/1/8/11 bytes; empty; null; object; invalid base64; swapped from another wallet                                      | `WalletPasswordError` (GCM operation fails or auth tag mismatches)                                                                                                                              |
+| `version`                               | 0, 2, 99, -1, string `"1"`, null, missing                                                                                                                   | `WalletPasswordError` from `decryptSecretKey`; storage reports `damaged` (`newer-version`/`unsupported-version`/`invalid-shape`)                                                                |
+| `kdf` / `cipher`                        | Wrong tag (`scrypt`, `AES-CBC`)                                                                                                                             | Storage reports `damaged`; `decryptSecretKey` does not read these informational fields                                                                                                          |
+| `iterations`                            | 0, -1, 1, 500, 999, 1001, 1.5, NaN, Infinity, string `"1000"`                                                                                               | Numeric changes fail `WalletPasswordError`; storage rejects 0/negative/fractional/string as `damaged`. **Known gap:** string coercion in direct `decryptSecretKey` and no minimum floor (below) |
+| `publicKey`                             | Malformed `G…`, secret key placed in field, swapped with another valid wallet's key                                                                         | Storage rejects malformed/secret as `damaged`; **known gap:** a valid swapped public key is not bound to the ciphertext                                                                         |
+
+Additional checks:
+
+- **No oracle:** wrong password, ciphertext/salt/IV flip, truncation, unknown
+  version, and empty ciphertext all reject with the same
+  `WalletPasswordError` name and exact generic message; the message never
+  contains the secret keys, password, salt, IV, or ciphertext.
+- **Cross-account swap:** swapping ciphertext/salt/IV from another wallet
+  fails with that wallet's password; using all of peer's crypto fields and
+  the original label decrypts peer's secret (pinned known gap).
+- **Unicode/emoji password:** round-trips; a one-emoji near miss fails
+  generically.
+- **Deterministic:** fixed seeds and fixed mutations; no timing assertions.
+
+Known gaps reported for maintainer follow-up (tests pin current behaviour,
+not fixed in this PR):
+
+1. `decryptSecretKey` coerces a string `iterations` value through WebCrypto
+   (`"1000"` unlocks a blob created with `1000`), while `storage.ts` rejects
+   it as `invalid-shape`. Fix belongs in keystore internals.
+2. No minimum iteration floor on decrypt: an envelope created with 1
+   iteration decrypts. Production `encryptSecretKey` uses 600,000.
+3. `publicKey` is outside the AES-GCM authenticated data. A valid public key
+   can be swapped between envelopes, and replacing crypto fields can make the
+   decrypted key differ from the stored `publicKey`; `unlockWithPassword`
+   returns the stored `publicKey` while the session holds the decrypted key.
+4. `storage.ts` accepts an unbounded positive integer `iterations`
+   (`Number.MAX_SAFE_INTEGER` is `valid`), which could hang unlock (DoS).
+
+Manual mutation check: weaken any `rejects.toBeInstanceOf(WalletPasswordError)`
+assertion in the matrix and confirm the case fails. The full suite plus this
+matrix stays fast (low-iteration KDF, no network).

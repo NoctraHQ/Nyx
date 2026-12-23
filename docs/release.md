@@ -50,6 +50,42 @@ Run from a clean checkout of the commit to release.
 - [ ] **[maintainer]** No change in the release touches build, deploy, or CSP
       without a separate maintainer review.
 
+### CSP report-only enforcement gate (ADR 0007, issue #18)
+
+Applies whenever a release changes or tightens
+`Content-Security-Policy` or its companion headers in `next.config.mjs`.
+The design, directive inventory, and rollout steps are in
+[ADR 0007](adr/0007-content-security-policy.md). All header work is
+**[maintainer-only]**.
+
+- [ ] **[maintainer-only]** The candidate policy was served as
+      `Content-Security-Policy-Report-Only` on a deploy preview while the
+      current enforced CSP stayed in place.
+- [ ] **[maintainer]** Every route in `lib/route-gate.ts` (`/`, `/create`,
+      `/unlock`, `/send`, `/receive`, `/trustlines`, `/status`, `/market`,
+      `/swap`, `/streams`, `/contracts`, `/anchors`, `/receive-request`)
+      and the error boundary `/`-level `app/error.tsx` screen was loaded
+      under report-only in Chromium and Firefox desktop plus one mobile
+      browser, including a federated destination on `/send` and an
+      allowlisted SEP-24 anchor flow.
+- [ ] **[maintainer]** Zero report-only violations were recorded across all
+      routes and actions for a full preview cycle, or every remaining
+      violation is documented in the ADR with a justification and an
+      explicit exception (for example the pinned `connect-src` federation
+      decision). No silent wildcard waiver.
+- [ ] **[maintainer]** Violation observation used only local DevTools
+      console or a same-origin privacy-scrubbed collector; no third-party
+      collector, and no path/query, cookie, address, or keystore data was
+      collected.
+- [ ] **[deploy]** After enforcement, the document response still carries
+      `Content-Security-Policy`, `Strict-Transport-Security`,
+      `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`,
+      `Cross-Origin-Opener-Policy`, and `X-Frame-Options`, and `/status`,
+      `/create`, `/unlock`, and `/send` load with no console CSP errors.
+- [ ] **[maintainer]** Rollback is ready: reverting the header block in
+      `next.config.mjs` to the previous policy or switching the new policy
+      back to Report-Only, then redeploying the last good deploy.
+
 ## 2. Local production verification
 
 ```bash

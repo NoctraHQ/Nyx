@@ -7,16 +7,20 @@ version is [SECURITY.md](../SECURITY.md). For plain-language user answers, see t
 > Status: Nyx holds user keys (encrypted) and has **not** had a professional
 > security review. It is testnet-only until one has happened.
 
+Related design records: [browser self-custody threat model](threat-model.md) ·
+[compromise and password-rotation runbook](compromise-runbook.md) ·
+[CSP and security headers ADR 0007](adr/0007-content-security-policy.md).
+
 ## localStorage keys
 
 Nyx writes the keys below to `localStorage` (among others documented in their owning modules). No other module may add a key without updating this table and `lib/data/local-data.ts`.
 
-| Key                            | Module                       | Clearable via data panel     | Contents                                                                                                                              |
-| ------------------------------ | ---------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `nyx.keystore.v1`              | `lib/wallet/storage.ts`      | **No** — wallet removal only | AES-256-GCM encrypted wallet blob (version, KDF params, salt, IV, ciphertext, public key). Never contains the plaintext secret key.   |
-| `nyx.contracts.recent.v1`      | `lib/soroban/recent.ts`      | Yes                          | JSON array of up to 8 recent contract simulation entries: `contractId`, `functionName`, `lastUsedAt`. Never contains argument values. |
-| `nyx.backup-verification.v1`   | `lib/backup-verification.ts` | Yes                          | Non-secret verified/unverified flag keyed to the public key, with timestamp. Never contains the secret key or any part of it.         |
-| `nyx:anchors:sep24:pending:v1` | `lib/anchors/sep24.ts`       | Yes                          | JSON object of in-progress SEP-24 anchor deposit/withdraw session IDs. Never contains SEP-10 tokens or funds.                         |
+| Key                            | Module                          | Clearable via data panel     | Contents                                                                                                                              |
+| ------------------------------ | ------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `nyx.keystore.v1`              | `lib/wallet/storage.ts`         | **No** — wallet removal only | AES-256-GCM encrypted wallet blob (version, KDF params, salt, IV, ciphertext, public key). Never contains the plaintext secret key.   |
+| `nyx.contracts.recent.v1`      | `lib/soroban/recent.ts`         | Yes                          | JSON array of up to 8 recent contract simulation entries: `contractId`, `functionName`, `lastUsedAt`. Never contains argument values. |
+| `nyx.backup-verification.v1`   | `lib/backup-verification.ts`    | Yes                          | Non-secret verified/unverified flag keyed to the public key, with timestamp. Never contains the secret key or any part of it.         |
+| `nyx:anchors:sep24:pending:v1` | `lib/anchors/sep24.ts`          | Yes                          | JSON object of in-progress SEP-24 anchor deposit/withdraw session IDs. Never contains SEP-10 tokens or funds.                         |
 | Key                            | Module                          | Clearable via data panel     | Contents                                                                                                                              |
 | ------------------------------ | ------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `nyx.keystore.v1`              | `lib/wallet/storage.ts`         | **No** — wallet removal only | AES-256-GCM encrypted wallet blob (version, KDF params, salt, IV, ciphertext, public key). Never contains the plaintext secret key.   |
@@ -24,7 +28,7 @@ Nyx writes the keys below to `localStorage` (among others documented in their ow
 | `nyx:anchors:sep24:pending:v1` | `lib/anchors/sep24.ts`          | Yes                          | JSON object of in-progress SEP-24 anchor deposit/withdraw session IDs. Never contains SEP-10 tokens or funds.                         |
 | `nyx.notifications.prefs.v1`   | `lib/notifications/incoming.ts` | Yes                          | Opt-in boolean flags (`enabled`, `detailed`) for local incoming-payment notifications. Default off.                                   |
 | `nyx.notifications.seen.v1`    | `lib/notifications/incoming.ts` | Yes                          | Per-account last-seen Horizon paging token and bounded list of operation IDs for deduplication. Never contains amounts or balances.   |
-| `nyx.locale.v1`                | `lib/i18n/messages.ts`  | Yes                          | Selected UI language code (`en`, `ar`). Non-secret display preference; does not affect lock, session, or keystore state.              |
+| `nyx.locale.v1`                | `lib/i18n/messages.ts`          | Yes                          | Selected UI language code (`en`, `ar`). Non-secret display preference; does not affect lock, session, or keystore state.              |
 
 **Rules**:
 
@@ -95,6 +99,10 @@ new external destinations must be routed through ExternalLink.
 
 ## Trust model
 
+The full asset inventory, trust boundaries, STRIDE analysis, abuse-case
+register, residual-risk register, and the out-of-scope adversary list live in
+[docs/threat-model.md](threat-model.md). The table below is the short form.
+
 | Component                  | Trust assumption                                                                                                                                            |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The user's device          | Trusted for OS/browser integrity. A compromised device (keylogger, malicious extension, XSS) can capture the password or an unlocked session                |
@@ -152,7 +160,9 @@ external review.
 `script-src` still allows `'unsafe-inline'`: removing it needs a per-request
 nonce, and a nonce is only safe once routes are dynamically rendered — a
 build-time nonce baked into prerendered HTML will not match the per-request
-header and blocks the whole bundle. That upgrade is tracked, not skipped.
+header and blocks the whole bundle. That upgrade is tracked, not skipped. The directive inventory, target policy,
+alternatives, and report-only rollout plan are in
+[ADR 0007](adr/0007-content-security-policy.md) (issue #18).
 HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` and
 COOP ship alongside the CSP; `docs/release.md` requires checking them on the
 deployed document, because a header that is configured but not served is
@@ -360,6 +370,12 @@ Manual checks live in
 [docs/testing-checklist.md](testing-checklist.md#34-clipboard-and-secret-display-hygiene-issue-22).
 
 ## If the user's device is compromised
+
+The full scenario-by-scenario decision tree — password entered on a clone,
+device stolen locked or unlocked, malware suspected, backup found, or an
+unexpected outgoing payment, with migration and trustline steps — is in
+[docs/compromise-runbook.md](compromise-runbook.md) (issue #26). The short
+list below is the quick reminder.
 
 Advise users (and remember when testing):
 
@@ -639,6 +655,7 @@ secret key and wallet password are not sent to Horizon.
   (`nyx.backup-verification.v1`). Later-verify derives the public key
   from the re-entered secret transiently — maintainer confirmation of
   this handling is requested before merge, per the issue.
+
 ## Local incoming-payment notifications (issue #73)
 
 Opt-in incoming-payment alerts (`lib/notifications/incoming.ts`,
