@@ -491,7 +491,6 @@ const ALLOWLIST: AllowEntry[] = [
     module: "lib/wallet/storage",
     symbols: [
       "clearWalletLockedAt",
-      "inspectStoredWallet",
       "loadWalletLockedAt",
       "recordWalletLockedAt",
     ],

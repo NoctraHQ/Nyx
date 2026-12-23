@@ -13,7 +13,10 @@ import { ThemeToggle } from "./ThemeToggle";
 import { stellarConfig } from "../lib/stellar/config";
 import type { MessageKey } from "../lib/i18n/messages";
 import { RpcHealthBadge } from "./RpcHealthBadge";
-import { clearBackupVerification, loadBackupVerification } from "../lib/backup-verification";
+import {
+  clearBackupVerification,
+  loadBackupVerification,
+} from "../lib/backup-verification";
 
 const TABS: { href: string; labelKey: MessageKey }[] = [
   { href: "/", labelKey: "nav.dashboard" },
@@ -37,7 +40,7 @@ const TABS: { href: string; labelKey: MessageKey }[] = [
 export function Header() {
   const pathname = usePathname();
   const router = useRouter();
-  const { publicKey, accountLabel, walletStatus, lock, logout, watcherState } = useWallet();
+  const { publicKey, accountLabel, walletStatus, lock, logout, watcherState, watchOnlyEntries } = useWallet();
   const { t } = useLocale();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
@@ -117,8 +120,23 @@ export function Header() {
           <LocaleSwitcher />
           <RpcHealthBadge />
           {watcherState && (
-            <span className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-700 dark:bg-blush-800 dark:text-blush-300" role="status">
-              {watcherState === "live" ? "Live" : watcherState === "reconnecting" ? "Reconnecting" : "Offline"}
+            <span
+              className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-700 dark:bg-blush-800 dark:text-blush-300"
+              role="status"
+            >
+              {watcherState === "live"
+                ? "Live"
+                : watcherState === "reconnecting"
+                  ? "Reconnecting"
+                  : "Offline"}
+            </span>
+          )}
+          {(watchOnlyEntries?.length ?? 0) > 0 && (
+            <span
+              className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-700 dark:bg-blush-800 dark:text-blush-300"
+              role="status"
+            >
+              {(watchOnlyEntries?.length ?? 0)} watched
             </span>
           )}
           <span className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-700 dark:bg-blush-800 dark:text-blush-300">
@@ -139,7 +157,7 @@ export function Header() {
                   {accountLabel}
                 </span>
               )}
-                            <AddressFingerprint
+              <AddressFingerprint
                 address={publicKey}
                 compact
                 className="max-w-[10rem] text-dim dark:text-dim-dark"
@@ -177,7 +195,10 @@ export function Header() {
         <h2 id="logout-dialog-title" className="text-base font-semibold text-ink dark:text-ink-dark">
           {t("logout.title")}
         </h2>
-        <div id="logout-dialog-summary" className="mt-2 space-y-2 text-sm text-ink dark:text-ink-dark">
+        <div
+          id="logout-dialog-summary"
+          className="mt-2 space-y-2 text-sm text-ink dark:text-ink-dark"
+        >
           <p>
             {t("logout.accountPrefix")}{" "}
             <span dir="ltr" className="inline-block font-mono text-xs">

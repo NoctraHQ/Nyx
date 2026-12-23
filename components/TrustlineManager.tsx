@@ -158,6 +158,7 @@ export function TrustlineManager() {
     friendlyError,
     refresh,
     fetchedAt,
+    watchOnly,
   } = useWallet();
 
   const { prefs, togglePin, setHideZero } = useAssetPreferences(publicKey);
@@ -292,6 +293,7 @@ export function TrustlineManager() {
   const addTrustline = async () => {
     setError(null);
     setResult(null);
+    if (watchOnly) return;
     if (submissionBlocked) {
       setError(guidance.message);
       return;
@@ -347,7 +349,7 @@ export function TrustlineManager() {
   };
 
   const removeTrustline = async (assetCode: string, assetIssuer: string) => {
-    if (!account || !publicKey) return;
+    if (!account || !publicKey || watchOnly) return;
     setError(null);
     setResult(null);
     if (submissionBlocked) {
@@ -382,6 +384,20 @@ export function TrustlineManager() {
 
   return (
     <div className="flex flex-col gap-5">
+      {watchOnly && (
+        <Card>
+          <CardTitle>Trustlines</CardTitle>
+          <p role="status" className="text-sm text-dim dark:text-dim-dark">
+            Watch-only account — switch to an account you hold the key for to change
+            trustlines.
+          </p>
+          <p className="mt-2 text-xs text-dim dark:text-dim-dark">
+            This account is being watched for balances and activity only. Adding or
+            removing trustlines requires the secret key, which is not stored for this
+            account.
+          </p>
+        </Card>
+      )}
       {(notFunded ||
         lifecycle.state === "funded-below-reserve" ||
         lifecycle.exactlyAtReserve) && (
@@ -478,7 +494,15 @@ export function TrustlineManager() {
                       >
                         Details
                       </Button>
-                      {zero ? (
+                      {watchOnly ? (
+                        <Button
+                          variant="secondary"
+                          disabled
+                          title="Watch-only accounts cannot change trustlines"
+                        >
+                          Remove
+                        </Button>
+                      ) : zero ? (
                         confirmRemove === b.assetIssuer ? (
                           <div className="flex items-center gap-2">
                             <span className="text-xs text-danger">Remove for good?</span>
@@ -491,7 +515,10 @@ export function TrustlineManager() {
                             >
                               {pending === b.assetIssuer ? "Removing…" : "Confirm"}
                             </Button>
-                            <Button variant="ghost" onClick={() => setConfirmRemove(null)}>
+                            <Button
+                              variant="ghost"
+                              onClick={() => setConfirmRemove(null)}
+                            >
                               Cancel
                             </Button>
                           </div>
@@ -548,18 +575,20 @@ export function TrustlineManager() {
         />
       )}
 
-      <AssetSearch
-        onSelect={(selectedCode, selectedIssuer) => {
-          setCode(selectedCode);
-          setIssuer(selectedIssuer);
-          setFieldErrors({});
-        }}
-        // Existing trustlines are "already trusted", NOT user pins:
-        // passing them as pinned would label them "Pinned by you" and
-        // suppress the copycat warning for exactly the issuers the user
-        // most needs to re-check.
-        trustedIssuers={issued.map((b) => b.assetIssuer).filter(Boolean) as string[]}
-      />
+      {!watchOnly && (
+        <AssetSearch
+          onSelect={(selectedCode, selectedIssuer) => {
+            setCode(selectedCode);
+            setIssuer(selectedIssuer);
+            setFieldErrors({});
+          }}
+          // Existing trustlines are "already trusted", NOT user pins:
+          // passing them as pinned would label them "Pinned by you" and
+          // suppress the copycat warning for exactly the issuers the user
+          // most needs to re-check.
+          trustedIssuers={issued.map((b) => b.assetIssuer).filter(Boolean) as string[]}
+        />
+      )}
 
       {selectedAsset && selectedAsset.assetIssuer && (
         <AssetDetail
@@ -573,165 +602,180 @@ export function TrustlineManager() {
 
       <Card>
         <CardTitle>Add a trustline</CardTitle>
-        <form
-          className="flex flex-col gap-4"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            void addTrustline();
-          }}
-        >
-          <FormErrorSummary
-            ref={errorSummaryRef}
-            errors={Object.entries(fieldErrors)
-              .filter(([, message]) => Boolean(message))
-              .map(([field, message]) => ({ fieldId: `trustline-${field}`, message }))}
-          />
-          <Input
-            id="trustline-code"
-            label="Asset code"
-            required
-            autoComplete="off"
-            autoCapitalize="characters"
-            autoCorrect="off"
-            spellCheck={false}
-            hint="1–12 alphanumeric characters, exactly as the issuer defines it."
-            placeholder="USDC"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            error={fieldErrors.code}
-          />
-          <Input
-            id="trustline-issuer"
-            label="Issuer address"
-            required
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            placeholder="G…"
-            value={issuer}
-            onChange={(e) => setIssuer(e.target.value)}
-            error={fieldErrors.issuer}
-            hint="The account that issued the asset. Verify it with the issuer's docs."
-          />
-          <Input
-            id="trustline-limit"
-            label="Trustline limit (optional)"
-            autoComplete="off"
-            inputMode="decimal"
-            placeholder="Unlimited"
-            value={limit}
-            onChange={(e) => setLimit(e.target.value)}
-            error={fieldErrors.limit}
-            disabled
-            hint="Disabled: custom limits are not wired yet (maintainer-gated, follow-up issue 204). This build always creates an unlimited trustline."
-          />
-          <p className="text-xs text-dim">Review: {trustlineLimitReviewCopy(limit)}</p>
-          {showPreflight && (
-            <div
-              data-testid="trustline-preflight"
-              className="rounded-lg border border-blush-200 bg-blush-50/40 p-3.5 text-sm"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-medium text-ink">{preflight.title}</span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {preflight.isStale && <Badge tone="blush">Stale data</Badge>}
-                  {preflight.math?.feeEstimated && (
-                    <Badge tone="neutral">Fee estimated</Badge>
-                  )}
-                  <Badge tone={verdictBadgeTone(preflight.severity)}>
-                    {preflight.verdict === "ok"
-                      ? "Ready"
-                      : preflight.severity === "block"
-                        ? "Blocked"
-                        : preflight.severity === "warning"
-                          ? "Warning"
-                          : "Preflight"}
-                  </Badge>
-                </div>
-              </div>
-              <p className="mt-1.5 text-xs text-dim">{preflight.message}</p>
-
-              {preflight.math && (
-                <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-blush-200/70 pt-2 text-xs sm:grid-cols-3">
-                  <div>
-                    <dt className="text-dim">Spendable now</dt>
-                    <dd className="font-mono text-ink">
-                      {preflight.math.spendableBeforeXlm} XLM
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-dim">
-                      Reserve + fee{preflight.math.feeEstimated ? " (est.)" : ""}
-                    </dt>
-                    <dd className="font-mono text-ink">
-                      {preflight.math.totalRequiredXlm} XLM
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-dim">
-                      {preflight.math.spendableAfterXlm !== null
-                        ? "Spendable after"
-                        : "Shortfall"}
-                    </dt>
-                    <dd
-                      className={`font-mono ${
-                        preflight.math.spendableAfterXlm !== null
-                          ? "text-ink"
-                          : "text-danger"
-                      }`}
-                    >
-                      {preflight.math.spendableAfterXlm !== null
-                        ? `${preflight.math.spendableAfterXlm} XLM`
-                        : `${preflight.math.shortfallXlm} XLM`}
-                    </dd>
-                  </div>
-                </dl>
-              )}
-
-              {preflight.warnings.length > 0 && (
-                <ul className="mt-2 space-y-1 text-xs text-dim">
-                  {preflight.warnings.map((w) => (
-                    <li key={w.code}>• {w.message}</li>
-                  ))}
-                </ul>
-              )}
-
-              <p className="mt-2 text-xs text-dim">{preflight.refundCopy}</p>
-            </div>
-          )}
-
-          {addBlocked && !notFunded && (
-            <div
-              className="rounded-xl border border-blush-200 bg-blush-50 px-3 py-2"
-              role="status"
-            >
-              <p className="text-sm font-medium text-ink">{addLifecycle.headline}</p>
-              <p className="mt-1 text-sm text-dim">{addLifecycle.description}</p>
-              <p className="mt-1 text-sm text-dim">{addLifecycle.action}</p>
-            </div>
-          )}
-          {result && <p className="text-sm text-success">{result}</p>}
-          {resultHash && <TxStatusPanel hash={resultHash} />}
-          {error && <p className="text-sm text-danger">{error}</p>}
-          <div>
-            <Button type="submit"
-              disabled={
-                pending !== null ||
-                submissionBlocked ||
-                status === "loading" ||
-                !submitPreflight.canSubmit ||
-                notFunded ||
-                // Estimated reserve figures warn but do not hard-block:
-                // the network is the arbiter if the estimate is stale.
-                (addBlocked && !lifecycle.estimatedReserve)
-              }
-            >
-              {pending === "add" ? "Signing and submitting…" : "Add trustline"}
+        {watchOnly && (
+          <div role="status" className="mb-3">
+            <p className="text-sm text-dim dark:text-dim-dark">
+              Disabled for watch-only accounts. Switch to an account you hold the key for
+              to add or remove trustlines.
+            </p>
+            <Button type="button" disabled className="mt-3">
+              Add trustline
             </Button>
           </div>
-        </form>
+        )}
+        {!watchOnly && (
+          <form
+            className="flex flex-col gap-4"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              void addTrustline();
+            }}
+          >
+            <FormErrorSummary
+              ref={errorSummaryRef}
+              errors={Object.entries(fieldErrors)
+                .filter(([, message]) => Boolean(message))
+                .map(([field, message]) => ({ fieldId: `trustline-${field}`, message }))}
+            />
+            <Input
+              id="trustline-code"
+              label="Asset code"
+              required
+              autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              hint="1–12 alphanumeric characters, exactly as the issuer defines it."
+              placeholder="USDC"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              error={fieldErrors.code}
+            />
+            <Input
+              id="trustline-issuer"
+              label="Issuer address"
+              required
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="G…"
+              value={issuer}
+              onChange={(e) => setIssuer(e.target.value)}
+              error={fieldErrors.issuer}
+              hint="The account that issued the asset. Verify it with the issuer's docs."
+            />
+            <Input
+              id="trustline-limit"
+              label="Trustline limit (optional)"
+              autoComplete="off"
+              inputMode="decimal"
+              placeholder="Unlimited"
+              value={limit}
+              onChange={(e) => setLimit(e.target.value)}
+              error={fieldErrors.limit}
+              disabled
+              hint="Disabled: custom limits are not wired yet (maintainer-gated, follow-up issue 204). This build always creates an unlimited trustline."
+            />
+            <p className="text-xs text-dim">Review: {trustlineLimitReviewCopy(limit)}</p>
+            {showPreflight && (
+              <div
+                data-testid="trustline-preflight"
+                className="rounded-lg border border-blush-200 bg-blush-50/40 p-3.5 text-sm"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium text-ink">{preflight.title}</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {preflight.isStale && <Badge tone="blush">Stale data</Badge>}
+                    {preflight.math?.feeEstimated && (
+                      <Badge tone="neutral">Fee estimated</Badge>
+                    )}
+                    <Badge tone={verdictBadgeTone(preflight.severity)}>
+                      {preflight.verdict === "ok"
+                        ? "Ready"
+                        : preflight.severity === "block"
+                          ? "Blocked"
+                          : preflight.severity === "warning"
+                            ? "Warning"
+                            : "Preflight"}
+                    </Badge>
+                  </div>
+                </div>
+                <p className="mt-1.5 text-xs text-dim">{preflight.message}</p>
+
+                {preflight.math && (
+                  <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-blush-200/70 pt-2 text-xs sm:grid-cols-3">
+                    <div>
+                      <dt className="text-dim">Spendable now</dt>
+                      <dd className="font-mono text-ink">
+                        {preflight.math.spendableBeforeXlm} XLM
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-dim">
+                        Reserve + fee{preflight.math.feeEstimated ? " (est.)" : ""}
+                      </dt>
+                      <dd className="font-mono text-ink">
+                        {preflight.math.totalRequiredXlm} XLM
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-dim">
+                        {preflight.math.spendableAfterXlm !== null
+                          ? "Spendable after"
+                          : "Shortfall"}
+                      </dt>
+                      <dd
+                        className={`font-mono ${
+                          preflight.math.spendableAfterXlm !== null
+                            ? "text-ink"
+                            : "text-danger"
+                        }`}
+                      >
+                        {preflight.math.spendableAfterXlm !== null
+                          ? `${preflight.math.spendableAfterXlm} XLM`
+                          : `${preflight.math.shortfallXlm} XLM`}
+                      </dd>
+                    </div>
+                  </dl>
+                )}
+
+                {preflight.warnings.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-xs text-dim">
+                    {preflight.warnings.map((w) => (
+                      <li key={w.code}>• {w.message}</li>
+                    ))}
+                  </ul>
+                )}
+
+                <p className="mt-2 text-xs text-dim">{preflight.refundCopy}</p>
+              </div>
+            )}
+
+            {addBlocked && !notFunded && (
+              <div
+                className="rounded-xl border border-blush-200 bg-blush-50 px-3 py-2"
+                role="status"
+              >
+                <p className="text-sm font-medium text-ink">{addLifecycle.headline}</p>
+                <p className="mt-1 text-sm text-dim">{addLifecycle.description}</p>
+                <p className="mt-1 text-sm text-dim">{addLifecycle.action}</p>
+              </div>
+            )}
+            {result && <p className="text-sm text-success">{result}</p>}
+            {resultHash && <TxStatusPanel hash={resultHash} />}
+            {error && <p className="text-sm text-danger">{error}</p>}
+            <div>
+              <Button
+                type="submit"
+                disabled={
+                  watchOnly ||
+                  pending !== null ||
+                  submissionBlocked ||
+                  status === "loading" ||
+                  !submitPreflight.canSubmit ||
+                  notFunded ||
+                  // Estimated reserve figures warn but do not hard-block:
+                  // the network is the arbiter if the estimate is stale.
+                  (addBlocked && !lifecycle.estimatedReserve)
+                }
+              >
+                {pending === "add" ? "Signing and submitting…" : "Add trustline"}
+              </Button>
+            </div>
+          </form>
+        )}
       </Card>
     </div>
   );

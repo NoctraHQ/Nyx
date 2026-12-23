@@ -21,6 +21,15 @@ import {
   loadKeystore,
   saveKeystore,
 } from "./storage";
+export {
+  addWatchOnlyEntry,
+  clearWatchOnlyEntries,
+  isWatchOnlyPublicKey,
+  loadWatchOnlyEntries,
+  removeWatchOnlyEntry,
+  WatchOnlyError,
+  type WatchOnlyEntry,
+} from "./storage";
 
 /**
  * High-level wallet lifecycle used by the screens: create, import, unlock,

@@ -48,7 +48,11 @@ import {
   type StorageEntry,
 } from "../../lib/data/local-data";
 import { BackupVerification } from "../../components/BackupVerification";
-import { loadBackupVerification, saveBackupVerification } from "../../lib/backup-verification";
+import { WatchOnlyManager } from "../../components/WatchOnlyManager";
+import {
+  loadBackupVerification,
+  saveBackupVerification,
+} from "../../lib/backup-verification";
 
 /**
  * Build/network transparency page.
@@ -677,7 +681,11 @@ export default function StatusPage() {
         <dl className="mt-2 space-y-2 text-sm">
           <div className="flex flex-wrap justify-between gap-2">
             <dt className="text-dim dark:text-dim-dark">State</dt>
-            <dd className="font-medium text-ink dark:text-ink-dark" role="status" aria-live="polite">
+            <dd
+              className="font-medium text-ink dark:text-ink-dark"
+              role="status"
+              aria-live="polite"
+            >
               {active ? describeConnectivity(snapshot) : "Paused while locked"}
             </dd>
           </div>
@@ -692,7 +700,9 @@ export default function StatusPage() {
           {active && snapshot.latencyMs !== null && (
             <div className="flex flex-wrap justify-between gap-2">
               <dt className="text-dim dark:text-dim-dark">Last round-trip</dt>
-              <dd className="text-ink dark:text-ink-dark">{Math.round(snapshot.latencyMs)} ms</dd>
+              <dd className="text-ink dark:text-ink-dark">
+                {Math.round(snapshot.latencyMs)} ms
+              </dd>
             </div>
           )}
         </dl>
@@ -762,6 +772,7 @@ export default function StatusPage() {
         )}
       </Card>
 
+      <WatchOnlyManager />
       <LocalDataPanel />
 
       <Card>
@@ -866,8 +877,9 @@ export default function StatusPage() {
       <Card>
         <CardTitle>Submitted transactions</CardTitle>
         <p className="text-sm text-dim dark:text-dim-dark">
-          Pending submissions (payments and trustline changes) tracked from this browser. Nyx checks Horizon by hash until the
-          result is final. Tracking is read-only and never resubmits a transaction.
+          Pending submissions (payments and trustline changes) tracked from this browser.
+          Nyx checks Horizon by hash until the result is final. Tracking is read-only and
+          never resubmits a transaction.
         </p>
         {tracked.length === 0 ? (
           <p className="mt-3 text-sm text-dim dark:text-dim-dark">
@@ -965,7 +977,9 @@ function TrackedRow({
           <Badge tone="neutral">unknown — check explorer</Badge>
         )}
       </div>
-      <p className="break-all font-mono text-xs text-dim dark:text-dim-dark">{entry.hash}</p>
+      <p className="break-all font-mono text-xs text-dim dark:text-dim-dark">
+        {entry.hash}
+      </p>
       {entry.status === "pending" && (
         <p className="text-xs text-dim dark:text-dim-dark" aria-live="polite">
           Waiting for the network to confirm this transaction. Poll attempts:{" "}

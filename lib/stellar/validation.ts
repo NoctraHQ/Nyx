@@ -307,3 +307,12 @@ export function isDraftAmountInput(amount: string): boolean {
 export function containsSecretKeyShape(value: string): boolean {
   return /\bS[A-Z2-7]{20,}\b/.test(value);
 }
+
+/**
+ * Validate a public key for use as a watch-only account. Reuses the standard
+ * address check so watch-only entries accept exactly the same valid
+ * G-addresses as every other surface in Nyx.
+ */
+export function isValidWatchOnlyPublicKey(publicKey: string): boolean {
+  return isValidAddress(publicKey);
+}

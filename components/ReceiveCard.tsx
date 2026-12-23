@@ -25,7 +25,7 @@ import { ESTIMATED_BASE_RESERVE_STROOPS } from "../lib/stellar/reserves";
  */
 export function ReceiveCard() {
   const { t, dir, formatAmount } = useLocale();
-  const { publicKey, accountLabel, notFunded, balances, reserve, refresh, status } =
+  const { publicKey, accountLabel, notFunded, balances, reserve, refresh, status, watchOnly } =
     useWallet();
   const { snapshot } = useConnectivity();
   const [copied, setCopied] = useState(false);
@@ -178,6 +178,9 @@ export function ReceiveCard() {
   return (
     <Card className="mx-auto max-w-md text-center">
       <CardTitle>{t("receive.title", { network: stellarConfig.name })}</CardTitle>
+      {watchOnly && (
+        <p className="mb-2"><span className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-700 dark:bg-blush-800 dark:text-blush-300" role="status">Watch-only</span></p>
+      )}
       {showLifecycle && (
         <div
           className="mb-4 rounded-xl border border-blush-200 bg-blush-50 dark:border-blush-800 dark:bg-blush-900 px-4 py-3 text-start"

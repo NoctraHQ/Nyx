@@ -198,7 +198,173 @@ export function deleteKeystore(): void {
   storage().removeItem(KEYSTORE_STORAGE_KEY);
 }
 
-/** Minimal Storage interface for non-secret persistence modules and tests. */
+/**
+ * Locked-state policy for watch-only data (issue #32):
+ *
+ * Decision: watch-only entries ARE visible while the owned wallet is locked.
+ * Justification: watch-only entries contain only a public key, a display
+ * label, and an added-date. No secret key is ever stored. There is no
+ * privacy risk in showing them while locked, and the primary purpose of
+ * watch-only mode is to monitor balances/history without unlocking. Hiding
+ * them when locked would defeat that purpose. The Header therefore shows a
+ * persistent count of watched accounts regardless of lock state, and the full
+ * entry list stays visible and editable on /status without a password.
+ *
+ * Activation follows the protected-route invariant (issue #21): read-only
+ * balances/history for an active watch-only entry are shown only while the
+ * owned wallet is unlocked, because protected routes render nothing while
+ * locked. Locking clears the active selection; the entries themselves remain.
+ */
+/** localStorage key holding the watch-only account entries (public keys only). */
+export const WATCH_ONLY_STORAGE_KEY = "nyx.watchonly.v1";
+
+/** A watch-only account entry: public key, label, and the date it was added. */
+export interface WatchOnlyEntry {
+  /** Stellar public key (G-address). */
+  publicKey: string;
+  /** Display label for the watched account. */
+  label: string;
+  /** ISO timestamp of when the entry was added. */
+  addedAt: string;
+}
+
+/** Thrown when a watch-only entry is invalid or a duplicate. */
+export class WatchOnlyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WatchOnlyError";
+  }
+}
+
+/** Runtime shape check for a single watch-only entry. */
+function isWatchOnlyEntry(value: unknown): value is WatchOnlyEntry {
+  if (typeof value !== "object" || value === null) return false;
+  const e = value as Record<string, unknown>;
+  if (typeof e.publicKey !== "string" || !e.publicKey.startsWith("G")) return false;
+  if (typeof e.label !== "string") return false;
+  if (typeof e.addedAt !== "string") return false;
+  try {
+    return StrKey.isValidEd25519PublicKey(e.publicKey);
+  } catch {
+    return false;
+  }
+}
+
+/** Runtime shape check for the stored watch-only list. */
+function isWatchOnlyList(value: unknown): value is WatchOnlyEntry[] {
+  if (!Array.isArray(value)) return false;
+  return value.every(isWatchOnlyEntry);
+}
+
+/**
+ * Load all watch-only entries from storage.
+ *
+ * @returns The list of entries, or an empty array when none are stored.
+ * @throws {StorageUnavailableError} If localStorage is not available.
+ */
+export function loadWatchOnlyEntries(
+  backend: NonSecretStorage | null = getNonSecretStorage()
+): WatchOnlyEntry[] {
+  if (!backend) throw new StorageUnavailableError();
+  try {
+    const raw = backend.getItem(WATCH_ONLY_STORAGE_KEY);
+    if (raw === null) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!isWatchOnlyList(parsed)) return [];
+    return parsed;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Persist the full list of watch-only entries.
+ */
+function persistWatchOnlyEntries(
+  entries: WatchOnlyEntry[],
+  backend: NonSecretStorage
+): void {
+  backend.setItem(WATCH_ONLY_STORAGE_KEY, JSON.stringify(entries));
+}
+
+/**
+ * Add a watch-only entry. Rejects invalid public keys and duplicates
+ * (against both existing watch-only entries and, when provided, the
+ * owned wallet's public key).
+ *
+ * @throws {WatchOnlyError} If the public key is invalid or a duplicate.
+ * @throws {StorageUnavailableError} If localStorage is not available.
+ */
+export function addWatchOnlyEntry(
+  entry: { publicKey: string; label?: string },
+  options?: { ownedPublicKey?: string | null; backend?: NonSecretStorage | null }
+): WatchOnlyEntry {
+  const backend = options?.backend ?? getNonSecretStorage();
+  if (!backend) throw new StorageUnavailableError();
+  const publicKey = entry.publicKey.trim();
+  if (!StrKey.isValidEd25519PublicKey(publicKey)) {
+    throw new WatchOnlyError("That is not a valid Stellar public key.");
+  }
+  const owned = options?.ownedPublicKey;
+  if (owned && owned === publicKey) {
+    throw new WatchOnlyError("This account is already in your wallet.");
+  }
+  const existing = loadWatchOnlyEntries(backend);
+  if (existing.some((e) => e.publicKey === publicKey)) {
+    throw new WatchOnlyError("This account is already being watched.");
+  }
+  const newEntry: WatchOnlyEntry = {
+    publicKey,
+    label: entry.label?.trim() || "Watched account",
+    addedAt: new Date().toISOString(),
+  };
+  persistWatchOnlyEntries([...existing, newEntry], backend);
+  return newEntry;
+}
+
+/**
+ * Remove a watch-only entry by public key.
+ *
+ * @returns true if an entry was removed, false if it was not present.
+ * @throws {StorageUnavailableError} If localStorage is not available.
+ */
+export function removeWatchOnlyEntry(
+  publicKey: string,
+  backend: NonSecretStorage | null = getNonSecretStorage()
+): boolean {
+  if (!backend) throw new StorageUnavailableError();
+  const existing = loadWatchOnlyEntries(backend);
+  const filtered = existing.filter((e) => e.publicKey !== publicKey);
+  if (filtered.length === existing.length) return false;
+  persistWatchOnlyEntries(filtered, backend);
+  return true;
+}
+
+/**
+ * Whether a public key is a watch-only entry.
+ */
+export function isWatchOnlyPublicKey(
+  publicKey: string,
+  backend: NonSecretStorage | null = getNonSecretStorage()
+): boolean {
+  if (!backend) return false;
+  return loadWatchOnlyEntries(backend).some((e) => e.publicKey === publicKey);
+}
+
+/**
+ * Clear all watch-only entries.
+ */
+export function clearWatchOnlyEntries(
+  backend: NonSecretStorage | null = getNonSecretStorage()
+): void {
+  if (!backend) throw new StorageUnavailableError();
+  try {
+    backend.removeItem(WATCH_ONLY_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors on cleanup.
+  }
+}
+
 export type NonSecretStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 /** Non-secret timestamp recorded when a session locks, for draft grace-window checks. */

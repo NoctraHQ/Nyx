@@ -91,6 +91,41 @@ afterEach(async () => {
 });
 
 describe("SendForm", () => {
+  it("watch-only account blocks sending with an explanation", async () => {
+    wallet = {
+      ...baseWallet(),
+      publicKey: "GCDNJUBQSX7AJWLJACMJ7I4BC3Z47BQUTMHEICZLE6MU4KQBRYG5JY6B",
+      watchOnly: true,
+    };
+    await h.render(<SendForm />);
+    expect(h.text()).toContain("Watch-only account");
+    expect(h.text()).not.toContain("Review payment");
+    expect(h.container.querySelectorAll("form")).toHaveLength(0);
+    expect(signAndSubmit).not.toHaveBeenCalled();
+  });
+
+  it("switching to watch-only clears a half-filled form and back-switch does not restore it", async () => {
+    await h.render(<SendForm />);
+    await flush();
+    const destination = h.byLabel("Destination address");
+    await typeInto(destination, VALID_DESTINATION);
+    expect(destination.value).toBe(VALID_DESTINATION);
+
+    wallet = {
+      ...baseWallet(),
+      publicKey: "GCDNJUBQSX7AJWLJACMJ7I4BC3Z47BQUTMHEICZLE6MU4KQBRYG5JY6B",
+      watchOnly: true,
+    };
+    await h.render(<SendForm />);
+    await flush();
+    expect(h.text()).toContain("Watch-only account");
+
+    wallet = baseWallet();
+    await h.render(<SendForm />);
+    await flush();
+    expect(h.byLabel("Destination address").value).toBe("");
+  });
+
   it("shows available-to-send context from the reserves breakdown", async () => {
     await h.render(<SendForm />);
     expect(h.text()).toContain("Available to send: 98.5 of 100 total");

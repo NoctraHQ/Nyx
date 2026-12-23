@@ -286,6 +286,7 @@ export function HistoryList({
     reserve,
     refresh,
     liveEvents,
+    watchOnly,
   } = useWallet();
   // Defensive: older test doubles may omit liveEvents.
   const liveEventCount = liveEvents?.length ?? 0;
@@ -854,6 +855,14 @@ export function HistoryList({
     <Card>
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <CardTitle>Activity</CardTitle>
+        {watchOnly && (
+          <span
+            className="rounded-full bg-blush-100 px-2.5 py-0.5 text-xs font-medium text-blush-700 dark:bg-blush-800 dark:text-blush-300"
+            role="status"
+          >
+            Watch-only
+          </span>
+        )}
         {!notFunded && (
           <Button
             variant="ghost"

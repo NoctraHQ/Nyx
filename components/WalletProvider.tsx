@@ -31,8 +31,15 @@ import {
   startSessionWatchers,
   subscribeSession,
 } from "../lib/wallet/session";
-import { logoutWallet } from "../lib/wallet/wallet";
-import { inspectStoredWallet } from "../lib/wallet/storage";
+import {
+  addWatchOnlyEntry,
+  inspectStoredWallet,
+  isWatchOnlyPublicKey,
+  loadWatchOnlyEntries,
+  logoutWallet,
+  removeWatchOnlyEntry,
+  type WatchOnlyEntry,
+} from "../lib/wallet/wallet";
 import {
   clearSecurityLog,
   recordSecurityEvent,
@@ -131,13 +138,25 @@ interface WalletContextValue {
   /** Sign with the in-memory key and submit; returns the transaction hash. */
   signAndSubmit: (tx: Transaction) => Promise<string>;
   friendlyError: (e: unknown) => string;
+  /** True when the active account is watch-only (no signing capability). */
+  watchOnly: boolean;
+  /** The owned wallet's key, even while a watch-only account is active. */
+  ownedPublicKey: string | null;
+  /** Select a watch-only entry as the active account, or null for the owned wallet. */
+  selectWatchOnlyAccount: (publicKey: string | null) => void;
+  watchOnlyEntries: WatchOnlyEntry[];
+  addWatchOnly: (entry: { publicKey: string; label?: string }) => void;
+  removeWatchOnly: (publicKey: string) => boolean;
 }
 
 const WalletContext = createContext<WalletContextValue | null>(null);
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   const [walletStatus, setWalletStatus] = useState<WalletStatus>("checking");
-  const [publicKey, setPublicKey] = useState<string | null>(null);
+  const [ownedPublicKey, setOwnedPublicKey] = useState<string | null>(null);
+  const [watchOnlyKey, setWatchOnlyKey] = useState<string | null>(null);
+  const publicKey = watchOnlyKey ?? ownedPublicKey;
+  const watchOnly = watchOnlyKey !== null;
   const [accountLabel, setAccountLabelState] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountRecord | null>(null);
   const [balances, setBalances] = useState<Balance[]>([]);
@@ -151,6 +170,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [liveEvents, setLiveEvents] = useState<WatcherEvent[]>([]);
   const [lockReason, setLockReason] = useState<LockReason | null>(null);
   const keyRef = useRef<string | null>(null);
+  const watchOnlyKeyRef = useRef<string | null>(null);
   // Security-log recording (issue #25): the previous lifecycle status, so
   // only genuine transitions are recorded (the first sync after mount
   // records nothing — its prior state is unknown), and the reason for a
@@ -164,6 +184,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const manualLockRef = useRef(false);
   // eslint-disable-next-line react-hooks/refs -- mirror of publicKey for use inside callbacks
   keyRef.current = publicKey;
+  // eslint-disable-next-line react-hooks/refs -- mirror of the active watch-only key for callbacks
+  watchOnlyKeyRef.current = watchOnlyKey;
 
   // One safe path for every screen: known Horizon shapes map to plain
   // language, app messages pass through redacted, unknowns go generic.
@@ -302,16 +324,29 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       }
       const key = sessionPublicKey();
       if (key) {
-        setPublicKey(key);
-        setAccountLabelState(loadAccountLabel(key));
-        keyRef.current = key;
-        void refresh(key);
+        setOwnedPublicKey(key);
+        const watchKey = watchOnlyKeyRef.current;
+        if (prev === "unlocked" && watchKey) {
+          // A non-transition sync must not pull an active watch-only account
+          // back to the owned key; just keep its data fresh.
+          keyRef.current = watchKey;
+          void refresh(watchKey);
+        } else {
+          // A fresh unlock always starts on the owned wallet.
+          setWatchOnlyKey(null);
+          watchOnlyKeyRef.current = null;
+          setAccountLabelState(loadAccountLabel(key));
+          keyRef.current = key;
+          void refresh(key);
+        }
       }
     } else {
       if (prev === "unlocked" && next === "locked") {
         recordWalletLockedAt();
       }
-      setPublicKey(null);
+      setOwnedPublicKey(null);
+      setWatchOnlyKey(null);
+      watchOnlyKeyRef.current = null;
       setAccountLabelState(null);
       keyRef.current = null;
       clearAccountState();
@@ -423,7 +458,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     // Tracked submissions are account-linked; logout erases them (#74).
     clearTrackedTransactions();
     setWalletStatus("none");
-    setPublicKey(null);
+    setOwnedPublicKey(null);
+    setWatchOnlyKey(null);
+    watchOnlyKeyRef.current = null;
     setAccountLabelState(null);
     clearStoredAccountLabel();
     clearAccountState();
@@ -440,16 +477,75 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setAccountLabelState(null);
   }, []);
 
-  const signAndSubmit = useCallback(async (tx: Transaction): Promise<string> => {
-    // Throws WalletLockedError if the session auto-locked mid-form; the gate
-    // then routes to /unlock.
-    const signedXdr = signTransactionXdr(tx.toXdr());
-    return submitSignedTransaction(signedXdr);
+  const selectWatchOnlyAccount = useCallback(
+    (address: string | null) => {
+      // Protected routes only render while unlocked, so a watched account can
+      // only become active while the owned wallet is unlocked.
+      if (!isUnlocked()) return;
+      if (address === null) {
+        const owned = ownedPublicKey;
+        if (!owned) return;
+        setWatchOnlyKey(null);
+        watchOnlyKeyRef.current = null;
+        setAccountLabelState(loadAccountLabel(owned));
+        keyRef.current = owned;
+        clearAccountState();
+        void refresh(owned);
+        return;
+      }
+      if (address === ownedPublicKey || !isWatchOnlyPublicKey(address)) return;
+      let entries;
+      try {
+        entries = loadWatchOnlyEntries();
+      } catch {
+        return;
+      }
+      const entry = entries.find((e) => e.publicKey === address);
+      if (!entry) return;
+      // A half-filled owned send form must never carry over to this account.
+      clearSendDraft();
+      setWatchOnlyKey(address);
+      watchOnlyKeyRef.current = address;
+      setAccountLabelState(entry.label);
+      keyRef.current = address;
+      clearAccountState();
+      void refresh(address);
+    },
+    [ownedPublicKey, clearAccountState, refresh]
+  );
+
+  const signAndSubmit = useCallback(
+    async (tx: Transaction): Promise<string> => {
+      // Hard signing boundary: watch-only accounts hold no secret, so no path
+      // may fall through to the unlocked owned key and sign for them.
+      if (watchOnly) {
+        throw new Error("Watch-only accounts cannot sign transactions.");
+      }
+      // Throws WalletLockedError if the session auto-locked mid-form; the gate
+      // then routes to /unlock.
+      const signedXdr = signTransactionXdr(tx.toXdr());
+      return submitSignedTransaction(signedXdr);
+    },
+    [watchOnly]
+  );
+
+  const [watchOnlyEntries, setWatchOnlyEntries] = useState<WatchOnlyEntry[]>(() => {
+    try { return loadWatchOnlyEntries(); } catch { return []; }
+  });
+  const addWatchOnly = useCallback((entry: { publicKey: string; label?: string }) => {
+    addWatchOnlyEntry(entry, { ownedPublicKey: ownedPublicKey ?? null });
+    setWatchOnlyEntries(loadWatchOnlyEntries());
+  }, [ownedPublicKey]);
+  const removeWatchOnly = useCallback((key: string) => {
+    const removed = removeWatchOnlyEntry(key);
+    if (removed) setWatchOnlyEntries(loadWatchOnlyEntries());
+    return removed;
   }, []);
 
   const value = useMemo(
     () => ({
       publicKey,
+      ownedPublicKey,
       accountLabel,
       setAccountLabel,
       clearAccountLabel,
@@ -472,9 +568,15 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       refresh,
       signAndSubmit,
       friendlyError,
+      watchOnly,
+      selectWatchOnlyAccount,
+      watchOnlyEntries,
+      addWatchOnly,
+      removeWatchOnly,
     }),
     [
       publicKey,
+      ownedPublicKey,
       accountLabel,
       setAccountLabel,
       clearAccountLabel,
@@ -497,6 +599,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       refresh,
       signAndSubmit,
       friendlyError,
+      watchOnly,
+      selectWatchOnlyAccount,
+      watchOnlyEntries,
+      addWatchOnly,
+      removeWatchOnly,
     ]
   );
 
