@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { SEP38_DRAFT_LABEL, isQuoteExpired, type Sep38Quote } from "../lib/anchors/sep38";
 import type { AnchorAsset } from "../lib/anchors/sep24";
 import { Button } from "./ui/Button";
@@ -28,6 +29,16 @@ export function AnchorQuote({
   canRequest,
   onRequest,
 }: AnchorQuoteProps) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const expiresAtMs = quote?.expiresAt ? Date.parse(quote.expiresAt) : NaN;
+
+  useEffect(() => {
+    if (!quote?.expiresAt || Number.isNaN(expiresAtMs)) return;
+    if (expiresAtMs <= Date.now()) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [quote?.expiresAt, expiresAtMs]);
+
   if (!quoteAvailable && !quote) {
     return (
       <div className="mt-4 rounded-xl border border-blush-200 p-3">
@@ -40,7 +51,11 @@ export function AnchorQuote({
     );
   }
 
-  const expired = quote ? isQuoteExpired(quote) : false;
+  const expired = quote ? isQuoteExpired(quote, nowMs) : false;
+  const secondsLeft =
+    quote?.expiresAt && !Number.isNaN(expiresAtMs) && expiresAtMs > nowMs
+      ? Math.ceil((expiresAtMs - nowMs) / 1000)
+      : 0;
   const code = asset?.code ?? "asset";
 
   return (
@@ -83,10 +98,21 @@ export function AnchorQuote({
                 {quote.buyAmount} {code}
               </dd>
             </div>
+            {quote.fee && (
+              <div className="flex justify-between gap-3">
+                <dt className="text-dim">Fee (indicative)</dt>
+                <dd className="text-ink">
+                  {quote.fee.total} {quote.fee.asset}
+                </dd>
+              </div>
+            )}
             {quote.expiresAt && (
               <div className="flex justify-between gap-3">
                 <dt className="text-dim">Expires</dt>
-                <dd className="text-ink">{new Date(quote.expiresAt).toLocaleString()}</dd>
+                <dd className="text-ink">
+                  {expired ? "Expired" : `${secondsLeft}s remaining`} (
+                  {new Date(quote.expiresAt).toLocaleString()})
+                </dd>
               </div>
             )}
           </dl>

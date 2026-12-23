@@ -41,6 +41,8 @@ export interface Sep7TxRequest {
   kind: "tx";
   /** Unsigned transaction envelope XDR (base64), exactly as supplied. */
   xdr: string;
+  /** Optional account pubkey requested by the dApp to sign the transaction. */
+  pubkey?: string;
   /** Explicit passphrase from the link; absent means "SEP-7 default public". */
   networkPassphrase?: string;
   callbackUrl?: string;
@@ -72,6 +74,7 @@ export type Sep7ParseResult =
 
 const TX_PARAMS = new Set([
   "xdr",
+  "pubkey",
   "network_passphrase",
   "callback",
   "msg",
@@ -204,6 +207,10 @@ export function parseSep7Uri(uri: string): Sep7ParseResult {
     if (!xdr || !BASE64_PATTERN.test(xdr)) {
       return fail("SEP-7 tx link needs a base64 xdr parameter.");
     }
+    const pubkey = params.get("pubkey") ?? undefined;
+    if (pubkey !== undefined && !isValidAddress(pubkey)) {
+      return fail("pubkey must be a valid Stellar account address (G…).");
+    }
     const networkPassphrase = params.get("network_passphrase") ?? undefined;
     if (
       networkPassphrase !== undefined &&
@@ -220,7 +227,7 @@ export function parseSep7Uri(uri: string): Sep7ParseResult {
     return {
       ok: true,
       warnings,
-      request: { kind: "tx", xdr, networkPassphrase, ...common },
+      request: { kind: "tx", xdr, pubkey, networkPassphrase, ...common },
     };
   }
 

@@ -27,13 +27,14 @@ Every ADR is listed here, including proposed, rejected, and superseded ones.
 | [0005](0005-sep12-kyc-privacy.md)                                                                 | SEP-12 KYC privacy and data minimisation                                                     | proposed         | 2026-12-19 | #125  |
 | [0006](0006-signing-api.md)                                                                       | dApp signing API: versioned request lifecycle, postMessage popup transport, no blind signing | proposed         | 2026-12-21 | #67   |
 | [0007](0007-content-security-policy.md)                                                           | Content-Security-Policy and companion security headers                                       | proposed         | 2026-12-23 | #18   |
+| [0008](0008-soroban-asset-selector.md)                                                            | Soroban-ready asset selector (display-only prototype)                                        | proposed         | 2026-12-23 | #62   |
 
 The StreamPay record predates this process and lives inline in
 [docs/architecture.md](../architecture.md). It has no number; if it is ever
 moved into its own file it takes the next free number and this row is updated.
 New ADRs are always separate files.
 
-**Next free number: 0008.**
+**Next free number: 0009.**
 
 ## Conventions
 

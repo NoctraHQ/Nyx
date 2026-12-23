@@ -13,6 +13,7 @@ import {
 import { redactSensitive } from "../errors";
 import { stellarConfig } from "../stellar/config";
 import { withTimeout } from "../stellar/client";
+import { withReadRetry } from "../stellar/retry";
 import {
   isValidAddress,
   isValidContractId,
@@ -61,16 +62,72 @@ export interface SimulationRpcClient {
   getAccount(address: string): Promise<Account>;
   simulateTransaction(tx: Transaction): Promise<rpc.Api.SimulateTransactionResponse>;
   getLedgerEntries(...keys: xdr.LedgerKey[]): Promise<rpc.Api.GetLedgerEntriesResponse>;
+  getNetwork?(): Promise<{
+    passphrase: string;
+    protocolVersion?: string | number;
+    friendbotUrl?: string;
+  }>;
+  getLatestLedger?(): Promise<{
+    id: string;
+    protocolVersion: string | number;
+    sequence: number;
+  }>;
 }
 
-/** Production client: the SDK RPC server, under the app-wide timeout. */
+/** Production client: the SDK RPC server, under the app-wide timeout and bounded read retry. */
 export function defaultSimulationClient(): SimulationRpcClient {
   const server = new rpc.Server(sorobanRpcUrl());
   return {
-    getAccount: (address) => withTimeout(server.getAccount(address)),
+    getAccount: (address) => withReadRetry(() => withTimeout(server.getAccount(address))),
     simulateTransaction: (tx) => withTimeout(server.simulateTransaction(tx)),
-    getLedgerEntries: (...keys) => withTimeout(server.getLedgerEntries(...keys)),
+    getLedgerEntries: (...keys) =>
+      withReadRetry(() => withTimeout(server.getLedgerEntries(...keys))),
+    getNetwork: () => withReadRetry(() => withTimeout(server.getNetwork())),
+    getLatestLedger: () => withReadRetry(() => withTimeout(server.getLatestLedger())),
   };
+}
+
+/**
+ * Verify that the RPC endpoint serves the expected network passphrase before
+ * trusting any simulation result. Throws {@link SimulationError} on mismatch.
+ */
+export async function verifyRpcPassphrase(
+  client: SimulationRpcClient,
+  expectedPassphrase: string = stellarConfig.networkPassphrase
+): Promise<{ verified: boolean; passphrase?: string }> {
+  if (typeof client.getNetwork !== "function") {
+    return { verified: false };
+  }
+  let network: { passphrase: string };
+  try {
+    network = await client.getNetwork();
+  } catch {
+    throw new SimulationError(
+      "Could not verify the Soroban RPC network passphrase. Aborting before trusting results."
+    );
+  }
+  if (network.passphrase !== expectedPassphrase) {
+    throw new SimulationError(
+      `Soroban RPC network passphrase mismatch: expected "${expectedPassphrase}", got "${network.passphrase}".`
+    );
+  }
+  return { verified: true, passphrase: network.passphrase };
+}
+
+/** Fetch the RPC server's latest ledger metadata read-only. */
+export async function fetchLatestLedger(
+  client: SimulationRpcClient = defaultSimulationClient()
+): Promise<{ id: string; protocolVersion: string | number; sequence: number }> {
+  if (typeof client.getLatestLedger !== "function") {
+    throw new SimulationError(
+      "The configured Soroban RPC client does not support getLatestLedger."
+    );
+  }
+  try {
+    return await client.getLatestLedger();
+  } catch {
+    throw new SimulationError("Could not fetch the latest ledger from Soroban RPC.");
+  }
 }
 
 export interface SimulateParams {
@@ -382,6 +439,9 @@ export async function simulateContractCall(
   validateParams(params);
   // Encode up front so argument errors surface before any network call.
   encodeArgs(params.args);
+
+  // Verify RPC network passphrase before trusting simulation output whenever supported.
+  await verifyRpcPassphrase(client);
 
   let account: Account;
   try {
