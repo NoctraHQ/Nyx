@@ -9,6 +9,7 @@ import { Card, CardTitle } from "../../components/ui/Card";
 import { FormErrorSummary } from "../../components/ui/FormErrorSummary";
 import { PasswordInput } from "../../components/ui/PasswordInput";
 import { useSensitiveField } from "../../components/useSensitiveField";
+import { useLocale } from "../../components/LocaleProvider";
 import { useWallet } from "../../components/WalletProvider";
 import { INACTIVITY_TIMEOUT_MS } from "../../lib/wallet/session";
 import { KeystoreMissingError, unlockWithPassword } from "../../lib/wallet/wallet";
@@ -57,6 +58,8 @@ function damagedCopy(reason: DamagedKeystoreReason): string {
 export default function UnlockPage() {
   const router = useRouter();
   const { friendlyError, lockReason } = useWallet();
+  const { t, dir } = useLocale();
+  const arrow = dir === "rtl" ? "←" : "→";
 
   const [view, setView] = useState<ViewState>({ kind: "checking" });
   const [replaceAcknowledged, setReplaceAcknowledged] = useState(false);
@@ -242,7 +245,7 @@ export default function UnlockPage() {
             rel="noreferrer"
             className="text-sm font-medium text-blush-500 hover:text-blush-600"
           >
-            Read the recovery guide →
+            {t("create.recoveryGuide")} {arrow}
           </a>
         </div>
       </Card>
@@ -253,7 +256,7 @@ export default function UnlockPage() {
   return (
     <div className="mx-auto flex max-w-md flex-col gap-4">
       <Card>
-        <CardTitle>Unlock your wallet</CardTitle>
+        <CardTitle>{t("unlock.title")}</CardTitle>
         {lockedCopy && (
           <div
             role="status"
@@ -264,8 +267,8 @@ export default function UnlockPage() {
           </div>
         )}
         <p className="text-sm text-dim dark:text-dim-dark">
-          Stored account:{" "}
-          <span className="font-mono text-xs text-ink dark:text-ink-dark">
+          {t("unlock.storedAccount")}{" "}
+          <span dir="ltr" className="inline-block font-mono text-xs text-ink dark:text-ink-dark">
             {publicKey.slice(0, 8)}…{publicKey.slice(-8)}
           </span>
         </p>
@@ -289,7 +292,7 @@ export default function UnlockPage() {
           />
           <PasswordInput
             id="unlock-password"
-            label="Password"
+            label={t("unlock.passwordLabel")}
             required
             hint="Nyx asks for your password only here, to decrypt the wallet stored in this browser. Nyx support will never ask for your password or secret key."
             error={
@@ -303,17 +306,15 @@ export default function UnlockPage() {
           {error && <p className="text-sm text-danger dark:text-danger-dark">{error}</p>}
           <div>
             <Button type="submit" disabled={busy}>
-              {busy ? "Unlocking…" : "Unlock"}
+              {busy ? t("unlock.unlocking") : t("unlock.unlockButton")}
             </Button>
           </div>
           <p className="text-xs text-dim dark:text-dim-dark">
-            The key stays in memory only while unlocked and locks itself after {minutes}{" "}
-            minutes of inactivity or when this tab closes. Password recovery does not
-            exist — your secret key backup is the only way back in.
+{t("unlock.autoLockNote", { minutes })}
           </p>
           <div className="border-t border-blush-200 pt-4">
             <p className="text-sm font-medium text-ink dark:text-ink-dark">
-              Forgot your password?
+              {t("unlock.forgotTitle")}
             </p>
             <p className="mt-1 text-sm text-dim dark:text-dim-dark">
               There is no reset email or recovery link: Nyx has no account and never
@@ -328,7 +329,7 @@ export default function UnlockPage() {
                 className="text-sm font-medium text-blush-500 hover:text-blush-600"
                 onClick={() => router.replace("/create")}
               >
-                Restore with secret key backup →
+                {t("unlock.restoreWithBackup")} {arrow}
               </button>
               <a
                 href={RECOVERY_GUIDE_URL}

@@ -81,7 +81,9 @@ interface RawBalanceLine {
 
 /**
  * Extract XLM and issued-asset balances from a loaded account.
- * Liquidity-pool share entries are skipped (Nyx does not trade pools yet).
+ * Liquidity-pool share entries are skipped here; they are rendered as
+ * pool positions by lib/stellar/liquidity-pools.ts (issue #50), never
+ * as ordinary spendable assets.
  */
 export function getBalances(
   account: AccountRecord,
@@ -89,7 +91,9 @@ export function getBalances(
 ): Balance[] {
   const lines = account.balances as unknown as RawBalanceLine[];
   return lines
-    .filter((b) => b.asset_type !== "liquidity_pool")
+    .filter(
+      (b) => b.asset_type !== "liquidity_pool_shares" && b.asset_type !== "liquidity_pool"
+    )
     .map((b) => {
       const avail = breakdown?.assets.find(
         (a) =>

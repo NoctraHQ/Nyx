@@ -18,6 +18,8 @@ import { isValidAmount, isValidMemo } from "../lib/stellar/validation";
 import {
   ANCHOR_FLOW_STEPS,
   anchorFlowEnabled,
+  loadAnchorDirectory,
+  type AnchorDirectoryRow,
   anchorProtocols,
   checkAnchorPreconditions,
   findPendingMatch,
@@ -68,10 +70,12 @@ export interface AnchorFlowProps {
   launchDeps?: LaunchDeps;
 }
 
-type Stage = "form" | "starting" | "leaving" | "waiting" | "submitted" | "returned";
+type Stage =
+  "form" | "confirm-auth" | "starting" | "leaving" | "waiting" | "submitted" | "returned";
 
 const STAGE_STEP: Record<Stage, number> = {
   form: 0,
+  "confirm-auth": 1,
   starting: 1,
   leaving: 2,
   waiting: 3,
@@ -81,6 +85,8 @@ const STAGE_STEP: Record<Stage, number> = {
 
 const STAGE_ANNOUNCEMENTS: Record<Stage, string> = {
   form: "Step 1: choose an anchor, asset, and amount.",
+  "confirm-auth":
+    "Step 2: confirm the anchor domain and purpose before signing the authentication challenge.",
   starting: "Step 2: authenticating with the anchor and starting the transfer.",
   leaving: "Step 3: confirm the details before opening the anchor site.",
   waiting: "Step 4: finish the transfer in the anchor window. Status tracking is ready.",
@@ -151,11 +157,18 @@ export function AnchorFlow({
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const [receiptForId, setReceiptForId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [directoryRows, setDirectoryRows] = useState<AnchorDirectoryRow[] | null>(null);
+  const [directoryState, setDirectoryState] = useState<"loading" | "ready" | "error">(
+    "loading"
+  );
 
   // Double-submit guard: a ref, so two clicks in the same tick cannot both
   // pass before React re-renders the disabled state. Sep24Client is also
   // single-flight and resumes an existing pending session.
   const startingRef = useRef(false);
+  // Set only by the confirm-auth stage's explicit button; the SEP-10
+  // confirm hook refuses to sign without it (issue #56).
+  const authConfirmedRef = useRef(false);
   const popupRef = useRef<Window | null>(null);
   const sessionRef = useRef<InteractiveSession | null>(null);
   // eslint-disable-next-line react-hooks/refs -- mirror of session for the message listener
@@ -181,9 +194,19 @@ export function AnchorFlow({
   );
   const asset = anchor?.assets.find((a) => a.code === assetCode) ?? anchor?.assets[0];
   const protocols = useMemo(() => (anchor ? anchorProtocols(anchor) : []), [anchor]);
+  const confirmAuth = useCallback(async () => {
+    const confirmed = authConfirmedRef.current;
+    authConfirmedRef.current = false;
+    return confirmed;
+  }, []);
+  const flowDeps = useMemo(
+    () => ({ ...deps, confirmAuth: deps?.confirmAuth ?? confirmAuth }),
+    [deps, confirmAuth]
+  );
   const client = useMemo(
-    () => (anchor ? new Sep24Client(anchor, deps) : null),
-    [anchor, deps]
+    // eslint-disable-next-line react-hooks/refs -- flowDeps.confirmAuth reads the confirmation ref only when invoked during start(), never during render
+    () => (anchor ? new Sep24Client(anchor, flowDeps) : null),
+    [anchor, flowDeps]
   );
 
   const storage = deps?.storage;
@@ -297,6 +320,26 @@ export function AnchorFlow({
     };
   }, [client, friendlyError]);
 
+  // Anchor directory: validate the allowlist and merge each anchor's
+  // stellar.toml (issue #55). Per-anchor failures degrade to a row-level
+  // reason; the reviewed allowlist remains the trust root for starting.
+  useEffect(() => {
+    let cancelled = false;
+    loadAnchorDirectory(stellarConfig.name, anchors, { fetchFn: deps?.fetchFn })
+      .then((rows) => {
+        if (cancelled) return;
+        setDirectoryRows(rows);
+        setDirectoryState("ready");
+      })
+      .catch(() => {
+        if (!cancelled) setDirectoryState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the allowlist identity changes
+  }, [anchors]);
+
   // Strict callback listener: parseAnchorCallback enforces exact origin +
   // exact popup-window source, and the transaction id must match the active
   // session or a still-pending record for this anchor. Forged messages and
@@ -398,6 +441,27 @@ export function AnchorFlow({
     }
   };
 
+  const directoryRow = directoryRows?.find((row) => row.anchor.id === anchor?.id);
+  const assetCapability = directoryRow?.matrix.assets.find(
+    (a) =>
+      a.code === asset?.code && (a.issuer ?? undefined) === (asset?.issuer ?? undefined)
+  );
+  // Stale capability must not start a flow: when the anchor's current
+  // stellar.toml no longer offers this asset/direction, block starting
+  // even though the allowlist still lists it (issue #55).
+  const staleCapability =
+    directoryRow?.tomlState === "loaded" &&
+    assetCapability !== undefined &&
+    !(direction === "deposit" ? assetCapability.deposit : assetCapability.withdraw);
+
+  const requestStart = () => {
+    if (!anchor || !asset || !publicKey) return;
+    if (preconditions.length > 0 || duplicatePending || staleCapability) return;
+    if (!validateFields()) return;
+    setError(null);
+    setStage("confirm-auth");
+  };
+
   const start = async () => {
     if (startingRef.current || !client || !anchor || !asset || !publicKey) return;
     if (preconditions.length > 0 || duplicatePending) return;
@@ -411,7 +475,7 @@ export function AnchorFlow({
     setError(null);
     try {
       if (protocol === "sep6") {
-        const sep6 = new Sep6Client(anchor, deps);
+        const sep6 = new Sep6Client(anchor, flowDeps);
         const started = await sep6.start({
           direction,
           assetCode: asset.code,
@@ -526,7 +590,7 @@ export function AnchorFlow({
     try {
       const result =
         record.protocol === "sep6"
-          ? await new Sep6Client(recordAnchor, deps).transactionStatus(
+          ? await new Sep6Client(recordAnchor, flowDeps).transactionStatus(
               record.id,
               publicKey
             )
@@ -717,6 +781,59 @@ export function AnchorFlow({
         </Card>
         {pendingList}
       </>
+    );
+  }
+
+  if (stage === "confirm-auth") {
+    return (
+      <div className="mx-auto max-w-md">
+        <StepIndicator current={STAGE_STEP["confirm-auth"]} />
+        <div className="sr-only" role="status" aria-live="polite">
+          {announcement}
+        </div>
+        <Card>
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            className="mb-3 text-base font-semibold text-ink outline-none"
+          >
+            Confirm authentication
+          </h2>
+          <p className="text-sm text-ink">
+            Nyx will sign a login challenge for{" "}
+            <span className="break-all font-mono text-xs">{anchor.homeDomain}</span> (
+            {anchor.name}) so it can start your {direction}
+            {asset ? ` of ${asset.code}` : ""}
+            {amount.trim() ? ` (${amount.trim()} ${asset?.code ?? ""})` : ""}. This proves
+            you control your account; it cannot move funds and nothing is submitted to the
+            network.
+          </p>
+          <p className="mt-2 text-sm text-dim">
+            Only confirm if this is the anchor you chose. The challenge is verified
+            against the reviewed allowlist before signing, and the resulting token is kept
+            in memory only and dropped when you lock Nyx.
+          </p>
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-danger">
+              {error}
+            </p>
+          )}
+          <div className="mt-5 flex flex-wrap gap-3">
+            <Button
+              onClick={() => {
+                authConfirmedRef.current = true;
+                void start();
+              }}
+            >
+              Confirm and sign
+            </Button>
+            <Button variant="secondary" onClick={() => setStage("form")}>
+              Cancel
+            </Button>
+          </div>
+        </Card>
+        {pendingList && <div className="mt-4">{pendingList}</div>}
+      </div>
     );
   }
 
@@ -1023,6 +1140,8 @@ export function AnchorFlow({
 
         <AnchorDirectory
           anchors={anchors}
+          rows={directoryRows ?? undefined}
+          state={directoryState}
           selectedId={anchor.id}
           disabled={starting}
           onSelect={(id) => {
@@ -1215,6 +1334,16 @@ export function AnchorFlow({
           </div>
         )}
 
+        {staleCapability && (
+          <div className="mt-3 rounded-xl border border-blush-200 p-3" role="status">
+            <p className="text-sm text-ink">
+              {anchor.name} no longer advertises {asset?.code} for {direction} in its
+              stellar.toml, so Nyx will not start this transfer from stale information.
+              Choose another asset or anchor.
+            </p>
+          </div>
+        )}
+
         {duplicatePending && (
           <div className="mt-3 rounded-xl border border-blush-200 p-3" role="status">
             <p className="text-sm text-ink">
@@ -1233,10 +1362,11 @@ export function AnchorFlow({
 
         <div className="mt-5">
           <Button
-            onClick={() => void start()}
+            onClick={requestStart}
             disabled={
               starting ||
               blocked ||
+              staleCapability ||
               !publicKey ||
               !asset ||
               protocols.length === 0 ||

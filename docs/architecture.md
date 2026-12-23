@@ -60,7 +60,7 @@ and [docs/wave.md](wave.md)):
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
 | **App routes**                        | `app/page.tsx`, `/create`, `/unlock`, `/send`, `/receive`, `/trustlines`, `/streams`, `/market`, `/swap`, `/contracts`, `/anchors`, `/status`                              | Thin Next.js page shells & layout (`app/layout.tsx`, `app/globals.css`)              | Safe for UI/a11y/read-only work (keep `/create`, `/unlock`, and signing confirmations intact) |
 | **Feature & UI components**           | `components/BalanceList.tsx`, `HistoryList.tsx`, `HistoryDetail.tsx`, `Header.tsx`, `NetworkBanner.tsx`, `components/ui/*`                                                 | Presentation, accessibility, blush design tokens                                     | Safe contribution zone (no direct Horizon/crypto calls)                                       |
-| **Read-only Stellar & history logic** | `lib/stellar/history.ts`, `account.ts`, `reserves.ts`, `lifecycle.ts`, `orderbook.ts`, `paths.ts`, `streampay.ts`, `asset-search.ts`, `asset-metadata.ts`, `lib/history/*` | Pure TypeScript Horizon/RPC reads, decoding, formatting, pagination                  | Safe contribution zone (unit tests required)                                                  |
+| **Read-only Stellar & history logic** | `lib/stellar/history.ts`, `account.ts`, `reserves.ts`, `lifecycle.ts`, `orderbook.ts`, `paths.ts`, `streampay.ts`, `asset-search.ts`, `asset-metadata.ts`, `liquidity-pools.ts`, `lib/history/*` | Pure TypeScript Horizon/RPC reads, decoding, formatting, pagination                  | Safe contribution zone (unit tests required)                                                  |
 | **Tests & docs**                      | `tests/**`, `docs/**`, `README.md`, `CONTRIBUTING.md`                                                                                                                      | Vitest unit/component suites, ADRs, checklists, onboarding                           | Safe contribution zone (tests for maintainer-only modules are also welcome)                   |
 | **Keystore, session & signing**       | `lib/wallet/keystore.ts`, `session.ts`, `storage.ts`, `wallet.ts`                                                                                                          | Key generation, AES-256-GCM/PBKDF2 encryption, in-memory key, auto-lock, XDR signing | **Maintainer-only** (ADR 0001)                                                                |
 | **Transaction builders**              | `lib/stellar/payments.ts` (tx building/submit), `lib/stellar/trustlines.ts`                                                                                                | Unsigned XDR construction and Horizon submission                                     | **Maintainer-only** (unit tests welcome)                                                      |
@@ -398,6 +398,13 @@ network-send behaviour is unchanged.
   `lib/wallet/session.ts`, the same in-memory path the send flow uses.
 - Neither phase should require touching `validation.ts`, `account.ts`, or
   the `ui/` primitives — that is the signal the seams are right.
+- dApp connectivity plugs in at `lib/dapp/` (signing-API protocol, request
+  queue, permission grants, SEP-7 parsing; [ADR 0006](adr/0006-signing-api.md),
+  #67). It is a prototype with a mock transport: it imports nothing from
+  `lib/wallet/` (the `wallet-internals` boundary rule covers it like every
+  `lib/` module) and approval executes only through a host-injected
+  callback, so wiring the real signer and popup transport later is a
+  maintainer seam, not a refactor of the consent rules.
 
 ## Testing strategy
 
@@ -577,6 +584,27 @@ half-reviewed claim path in a self-custody wallet.
   marked. Liquidity-pool-share hops are excluded and counted (they are
   not code+issuer assets a Nyx user can trust); muxed accounts do not
   appear as path assets. There is no execution button.
+
+## Read-only liquidity-pool positions (#50)
+
+- `lib/stellar/liquidity-pools.ts` detects `liquidity_pool_shares`
+  balance lines (the spelling Horizon actually reports; the legacy
+  `liquidity_pool` spelling is also accepted), fetches pool details
+  (reserves, total shares, fee) from Horizon, and computes pro-rata
+  underlying reserves in exact BigInt stroop arithmetic, floored —
+  the remainder stays in the pool, so dust can honestly round to zero.
+- `components/LiquidityPoolPositions.tsx` renders positions distinctly
+  on the balance list and trustlines page: pair assets with issuers,
+  share amount and percentage, underlying equivalents, fee tier, and a
+  plain-language explainer. Combined exposure adds direct balances to
+  pool underlying only; shares are never counted as the reserve asset.
+- Pool fetches fail independently (shares shown, underlying unknown),
+  reserve issuers are checked for existence so a gone issuer warns,
+  and account/pool snapshot skew is labelled and capped at reserves.
+  Same-pair pools at different fee tiers stay separate positions.
+- Read-only only: no deposit, withdraw, signing, or trustline-builder
+  changes. Ordinary balances exclude pool-share lines
+  (`lib/stellar/account.ts`).
 
 ## ADR — Path-payment signing is maintainer work; quotes ship read-only
 
@@ -823,6 +851,7 @@ never reach the screen. Non-lifecycle errors return `null` and callers
 fall back to `friendlyErrorMessage()` (`lib/errors.ts`). Send,
 Trustlines, and History surfaces all route through this mapping;
 submission/retry behaviour itself is unchanged.
+
 ## ADR — Portfolio valuation uses Horizon DEX mid-price (testnet, indicative only)
 
 - **Status:** accepted (issue #47)

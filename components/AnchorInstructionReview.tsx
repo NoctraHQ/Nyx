@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Card, CardTitle } from "./ui/Card";
+import { copyText, DEFAULT_CLIPBOARD_AUTO_CLEAR_MS } from "../lib/clipboard";
 import {
   attemptAnchorInstructionHandoff,
   isAnchorInstructionHandoffAllowed,
@@ -159,12 +160,14 @@ export function AnchorInstructionReview({
   };
 
   const copy = async (field: "destination" | "memo", value: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
+    const result = await copyText(value, {
+      autoClearMs: DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+    });
+    if (result.status === "copied") {
       setCopied(field);
       setCopyFailed(false);
       setTimeout(() => setCopied(null), 2000);
-    } catch {
+    } else {
       setCopyFailed(true);
     }
   };

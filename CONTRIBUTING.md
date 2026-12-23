@@ -111,6 +111,20 @@ Translating Nyx, or proposing a new locale? Start with
 do-not-translate list, and the native-speaker review that security and
 backup strings need before a locale ships.
 
+### Adding or updating a translation
+
+1. Add or update keys in `lib/i18n/messages.ts` (`EN_MESSAGES` is the source
+   of truth; `components/LocaleProvider.tsx` provides `useLocale()` to UI
+   components while keeping `lib/` UI-free).
+2. Keep every `{placeholder}` name and every do-not-translate term (`Nyx`,
+   `Stellar`, `XLM`, `Friendbot`, `testnet`, `mainnet`) intact.
+3. Add the new locale's complete catalogue to `CATALOGUES` and `SUPPORTED_LOCALES`
+   in `lib/i18n/messages.ts` (including `dir: "ltr" | "rtl"`). Missing keys
+   fall back to English with a dev warning and fail `tests/i18n.test.ts`.
+4. Never introduce a third-party i18n dependency without maintainer approval.
+5. Flag every key in `SECURITY_REVIEW_REQUIRED_KEYS` for independent
+   native-speaker review before shipping.
+
 ## Architecture decisions
 
 Significant or hard-to-reverse changes, including most `complexity: high`

@@ -8,6 +8,7 @@ import { VerifySiteHelp } from "../../components/VerifySite";
 import { Button } from "../../components/ui/Button";
 import { DisplayPreferences } from "../../components/DisplayPreferences";
 import { Card, CardTitle } from "../../components/ui/Card";
+import { ExternalLink } from "../../components/ui/ExternalLink";
 import { useTxTracker } from "../../components/useTxTracker";
 import {
   translateTxFailure,
@@ -20,6 +21,7 @@ import { stellarConfig } from "../../lib/stellar/config";
 import { friendlyErrorMessage } from "../../lib/errors";
 import { Input } from "../../components/ui/Input";
 import { buildDiagnostics } from "../../lib/diagnostics";
+import { copyText, DEFAULT_CLIPBOARD_AUTO_CLEAR_MS } from "../../lib/clipboard";
 import {
   formatBytes,
   formatExactBytes,
@@ -416,11 +418,16 @@ export default function StatusPage() {
   const { entries: tracked, dismiss: dismissTracked } = useTxTracker();
 
   const copyHash = async (hash: string) => {
-    try {
-      await navigator.clipboard.writeText(hash);
+    const result = await copyText(hash, {
+      autoClearMs: DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+    });
+    if (result.status === "copied") {
       setCopiedHash(hash);
-    } catch {
+    } else {
       setCopiedHash(null);
+      setCopyMessage(
+        "Clipboard unavailable. Select the hash and copy it manually."
+      );
     }
   };
   const { snapshot, active, checkNow } = useConnectivity();
@@ -489,11 +496,12 @@ export default function StatusPage() {
 
   const copyDiagnostics = async () => {
     setCopyMessage(null);
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable.");
-      await navigator.clipboard.writeText(diagnostics);
+    const result = await copyText(diagnostics, {
+      autoClearMs: DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+    });
+    if (result.status === "copied") {
       setCopyMessage("Diagnostics copied.");
-    } catch {
+    } else {
       setCopyMessage("Clipboard unavailable. The preview is selected; copy it manually.");
       previewRef.current?.focus();
       previewRef.current?.select();
@@ -998,14 +1006,12 @@ function TrackedRow({
         >
           {copied ? "Copied!" : "Copy hash"}
         </button>
-        <a
+        <ExternalLink
           href={explorerTxUrl(entry.hash)}
-          target="_blank"
-          rel="noreferrer"
           className="text-xs font-medium text-blush-500 hover:text-blush-600"
         >
           View in explorer
-        </a>
+        </ExternalLink>
         <button
           type="button"
           onClick={onDismiss}

@@ -7,15 +7,26 @@ import { BottomNav } from "../components/BottomNav";
 import { ConnectivityProvider } from "../components/ConnectivityProvider";
 import { AutoLockWarning } from "../components/AutoLockWarning";
 import { Header } from "../components/Header";
+import { LocaleProvider } from "../components/LocaleProvider";
+import { InstallPrompt } from "../components/InstallPrompt";
 import { NetworkBanner } from "../components/NetworkBanner";
 import { WalletGate } from "../components/WalletGate";
 import { WalletProvider } from "../components/WalletProvider";
 import { DISPLAY_PREFERENCES_SCRIPT } from "../lib/display-preferences";
-import { THEME_INIT_SCRIPT } from "../lib/theme";
+import { LOCALE_PREFERENCE_SCRIPT } from "../lib/i18n/messages";
+import { DARK_PAGE_BG, LIGHT_PAGE_BG, THEME_INIT_SCRIPT } from "../lib/theme";
 
 // viewport-fit=cover lets the bottom navigation respect the device
 // safe-area inset on notched phones.
-export const viewport: Viewport = { viewportFit: "cover" };
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  // Browser chrome follows the page background token per colour scheme;
+  // the manifest theme_color is the blush-500 brand accent (#76).
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: LIGHT_PAGE_BG },
+    { media: "(prefers-color-scheme: dark)", color: DARK_PAGE_BG },
+  ],
+};
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
@@ -29,42 +40,71 @@ export const metadata: Metadata = {
   title: "Nyx — Stellar wallet",
   description:
     "A soft, clean Stellar wallet: send and receive XLM and custom assets on testnet.",
+  applicationName: "Nyx",
+  // Installable PWA (#76): static manifest + icons in public/. No service
+  // worker is registered, so nothing is cached for offline use and an
+  // installed launch lands on "/" behind the normal WalletGate.
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "Nyx",
+    statusBarStyle: "default",
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.svg", sizes: "192x192", type: "image/svg+xml" },
+      { url: "/icons/icon-512.svg", sizes: "512x512", type: "image/svg+xml" },
+    ],
+    apple: [
+      {
+        url: "/icons/apple-touch-icon.svg",
+        sizes: "180x180",
+        type: "image/svg+xml",
+      },
+    ],
+  },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="en" className={inter.variable} suppressHydrationWarning>
       <head>
-        {/* Applies saved text size/density before first paint. */}
+        {/* Applies saved text size/density and locale/dir before first paint. */}
         <script dangerouslySetInnerHTML={{ __html: DISPLAY_PREFERENCES_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: LOCALE_PREFERENCE_SCRIPT }} />
       </head>
       <body className="flex min-h-screen flex-col font-sans">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-blush-600 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+          className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-blush-600 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
         >
           Skip to main content
         </a>
+        <LocaleProvider>
         <WalletProvider>
           <ConnectivityProvider>
-          {/* Outside the gate: the network must be visible even while locked
+            {/* Outside the gate: the network must be visible even while locked
               and on /create, where a key gets imported. */}
-          <NetworkBanner />
-          <AutoLockWarning />
-          <WalletGate>
-            <Header />
-            <main
-              id="main-content"
-              tabIndex={-1}
-              className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-28 pt-8 sm:pb-16 focus:outline-none"
-            >
-              {children}
-            </main>
-            <BottomNav />
-          </WalletGate>
+            <NetworkBanner />
+            <AutoLockWarning />
+            {/* Captures beforeinstallprompt wherever it fires; only ever
+              shown on the unlocked dashboard, never on create/unlock/send. */}
+            <InstallPrompt />
+            <WalletGate>
+              <Header />
+              <main
+                id="main-content"
+                tabIndex={-1}
+                className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-28 pt-8 sm:pb-16 focus:outline-none"
+              >
+                {children}
+              </main>
+              <BottomNav />
+            </WalletGate>
           </ConnectivityProvider>
         </WalletProvider>
+        </LocaleProvider>
         <footer className="mx-auto mt-auto w-full max-w-3xl px-4 pb-24 text-center sm:pb-8 text-xs text-dim">
           Nyx · {process.env.NEXT_PUBLIC_STELLAR_NETWORK ?? "testnet"} · build{" "}
           <span className="font-mono">{BUILD_COMMIT}</span> ·{" "}

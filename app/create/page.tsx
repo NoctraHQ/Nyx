@@ -9,12 +9,14 @@ import { Card, CardTitle } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
 import { FormErrorSummary } from "../../components/ui/FormErrorSummary";
 import { PasswordInput } from "../../components/ui/PasswordInput";
+import { CopyButton } from "../../components/ui/CopyButton";
 import { useSensitiveField } from "../../components/useSensitiveField";
 import {
   CreateFlowProgress,
   type CreateStage,
 } from "../../components/CreateFlowProgress";
 import { useLeaveGuard } from "../../components/useLeaveGuard";
+import { useLocale } from "../../components/LocaleProvider";
 import { useWallet } from "../../components/WalletProvider";
 import { createWallet, finalizeWallet, isValidSecretKey } from "../../lib/wallet/wallet";
 import { MIN_PASSWORD_LENGTH } from "../../lib/wallet/keystore";
@@ -50,7 +52,9 @@ const LEAVE_MESSAGE =
  */
 export default function CreateWalletPage() {
   const router = useRouter();
+  const { t, dir } = useLocale();
   const { walletStatus, friendlyError } = useWallet();
+  const arrow = dir === "rtl" ? "←" : "→";
 
   const [stage, setStage] = useState<Stage>("choice");
   const [mode, setMode] = useState<"create" | "import">("create");
@@ -178,11 +182,9 @@ export default function CreateWalletPage() {
     const secret = mode === "create" ? secretKey : importValue.trim();
     if (!secret || !isValidSecretKey(secret)) {
       if (mode === "import") {
-        setImportError(
-          "That is not a valid Stellar secret key (starts with S, 56 characters)."
-        );
+        setImportError(t("create.invalidSecretKey"));
       } else {
-        setError("The generated key was lost. Start over to create a new wallet.");
+        setError(t("create.lostGeneratedKey"));
       }
       setTimeout(() => errorSummaryRef.current?.focus(), 0);
       return;
@@ -190,8 +192,8 @@ export default function CreateWalletPage() {
     if (!passwordReady) {
       setError(
         confirmPassword !== password
-          ? "The two passwords do not match."
-          : `Choose a password of at least ${MIN_PASSWORD_LENGTH} characters.`
+          ? t("create.passwordMismatch")
+          : t("create.passwordTooShort", { minLength: MIN_PASSWORD_LENGTH })
       );
       setTimeout(() => errorSummaryRef.current?.focus(), 0);
       return;
@@ -254,7 +256,7 @@ export default function CreateWalletPage() {
             className="font-medium text-blush-500 hover:text-blush-600"
             onClick={() => router.replace("/unlock")}
           >
-            {walletStatus === "damaged" ? "Go to recovery →" : "Go to unlock →"}
+            {walletStatus === "damaged" ? `Go to recovery ${arrow}` : `${t("create.goToUnlock")} ${arrow}`}
           </button>
           <label className="mt-3 flex items-start gap-2 text-sm text-ink dark:text-ink-dark">
             <input
@@ -271,31 +273,25 @@ export default function CreateWalletPage() {
 
       {stage === "choice" && (
         <Card>
-          <CardTitle>Set up your wallet</CardTitle>
-          <p className="text-sm text-dim dark:text-dim-dark">
-            Nyx generates its own keys and stores them encrypted with a password you
-            choose. No browser extension is involved.
-          </p>
+          <CardTitle>{t("create.title")}</CardTitle>
+          <p className="text-sm text-dim dark:text-dim-dark">{t("create.intro")}</p>
           <p className="mt-2 text-sm text-dim dark:text-dim-dark">
-            There is no Nyx account and no password reset. Your password only unlocks the
-            copy stored in this browser; your secret key backup (starts with S, 56
-            characters) is the only way to restore the wallet on another device or after a
-            forgotten password.{" "}
+            {t("create.noRecovery")}{" "}
             <a
               href={RECOVERY_GUIDE_URL}
               target="_blank"
               rel="noreferrer"
               className="font-medium text-blush-500 hover:text-blush-600"
             >
-              Read the recovery guide →
+              {t("create.recoveryGuide")} {arrow}
             </a>
           </p>
           <div className="mt-4 flex flex-col gap-3">
             <Button onClick={startCreate} disabled={!canStart}>
-              Create a new wallet
+              {t("create.createButton")}
             </Button>
             <Button variant="secondary" onClick={startImport} disabled={!canStart}>
-              Import an existing secret key
+              {t("create.importButton")}
             </Button>
           </div>
         </Card>
@@ -303,20 +299,21 @@ export default function CreateWalletPage() {
 
       {stage === "backup" && publicKey && secretKey && (
         <Card>
-          <CardTitle>Your new wallet — write this down now</CardTitle>
-          <p className="text-sm text-ink dark:text-ink-dark">
-            This is the <span className="font-medium">only time</span> Nyx will show your
-            secret key — it cannot be shown or exported again later, even while the wallet
-            is unlocked. Anyone with this key controls the account. Keep the backup
-            somewhere safe and separate from this device: without it, a forgotten
-            password, a lost device, or cleared browser data means the funds cannot be
-            recovered.
-          </p>
-          <ReadOnlyField label="Public key (share to receive funds)" value={publicKey} />
+          <CardTitle>{t("create.backupTitle")}</CardTitle>
+          <p className="text-sm text-ink dark:text-ink-dark">{t("create.backupWarning")}</p>
+          <ReadOnlyField
+            label={t("create.publicKeyLabel")}
+            value={publicKey}
+            copyLabel={t("create.copy")}
+            copyable
+            copiedLabel={t("create.copied")}
+          />
           <div className="mt-3">
             <ReadOnlyField
-              label="Secret key (never share, never lose)"
+              label={t("create.secretKeyLabel")}
               value={secretKey}
+              copyLabel={t("create.copy")}
+              copiedLabel={t("create.copied")}
               danger
             />
           </div>
@@ -328,12 +325,11 @@ export default function CreateWalletPage() {
               onChange={(e) => setConfirmedBackup(e.target.checked)}
               className="mt-0.5 accent-blush-500"
             />
-            I&apos;ve saved my secret key somewhere safe, offline — not as a screenshot or
-            photo.
+            {t("create.backupConfirmCheckbox")}
           </label>
           <div className="mt-4">
             <Button onClick={continueFromBackup} disabled={!confirmedBackup}>
-              Continue
+              {t("create.continue")}
             </Button>
           </div>
         </Card>
@@ -361,28 +357,27 @@ export default function CreateWalletPage() {
       {stage === "password" && (
         <Card>
           <CardTitle>
-            {mode === "create" ? "Choose your password" : "Import and protect your key"}
+            {mode === "create"
+              ? t("create.passwordTitleCreate")
+              : t("create.passwordTitleImport")}
           </CardTitle>
           {mode === "import" && (
-            <p className="mb-4 text-sm text-dim dark:text-dim-dark">
-              Importing restores the account this secret key controls and replaces any
-              wallet stored in this browser. Choose a password for this browser&apos;s
-              copy — it does not need to match any password used elsewhere.
-            </p>
+            <p className="mb-4 text-sm text-dim dark:text-dim-dark">{t("create.importIntro")}</p>
           )}
           {mode === "import" && (
             <div className="mb-4">
               <Input
                 id="create-secret-key"
-                label="Secret key"
+                label={t("create.secretKeyFieldLabel")}
                 required
                 autoCapitalize="none"
                 autoCorrect="off"
                 placeholder="S…"
+                dir="ltr"
                 value={importValue}
                 onChange={(e) => setImportValue(e.target.value)}
-                error={importError ?? (submitAttempted && !isValidSecretKey(importValue.trim()) ? "Enter a valid Stellar secret key (starts with S, 56 characters)." : undefined)}
-                hint="Starts with S, 56 characters. Nyx asks for it only here when you choose import; it is encrypted immediately and never stored in plain text. Support will never ask for it."
+                error={importError ?? (submitAttempted && !isValidSecretKey(importValue.trim()) ? t("create.invalidSecretKey") : undefined)}
+                hint={t("create.secretKeyHint")}
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -400,9 +395,9 @@ export default function CreateWalletPage() {
             <div>
               <PasswordInput
                 id="create-password"
-                label="Password"
+                label={t("create.passwordLabel")}
                 required
-                error={submitAttempted && password.length < MIN_PASSWORD_LENGTH ? `Choose a password of at least ${MIN_PASSWORD_LENGTH} characters.` : undefined}
+                error={submitAttempted && password.length < MIN_PASSWORD_LENGTH ? t("create.passwordTooShort", { minLength: MIN_PASSWORD_LENGTH }) : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 hint={`Nyx asks for this password to encrypt your wallet in this browser, and cannot reset it for you. Support will never ask for it or your secret key. At least ${MIN_PASSWORD_LENGTH} characters. If you forget it, only your secret key backup can restore access, with a new password.`}
@@ -411,19 +406,20 @@ export default function CreateWalletPage() {
               <StrengthMeter
                 score={strength.score}
                 label={strength.label}
+                strengthText={t("create.strengthLabel", { label: strength.label })}
                 suggestions={strength.suggestions}
               />
             </div>
             <PasswordInput
               id="create-confirm-password"
-              label="Confirm password"
+              label={t("create.confirmPasswordLabel")}
               required
               hint="Type it again to catch typos. Nyx support will never ask for your password or secret key."
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               error={
                 confirmPassword.length > 0 && confirmPassword !== password
-                  ? "The two passwords do not match."
+                  ? t("create.passwordMismatch")
                   : submitAttempted && confirmPassword.length < MIN_PASSWORD_LENGTH
                     ? `Confirm your password (at least ${MIN_PASSWORD_LENGTH} characters).`
                     : undefined
@@ -434,15 +430,15 @@ export default function CreateWalletPage() {
             <div className="flex gap-3">
               {mode === "import" && (
                 <Button type="button" variant="secondary" onClick={() => setStage("choice")}>
-                  Back
+                  {t("create.back")}
                 </Button>
               )}
               <Button type="submit" disabled={busy}>
                 {busy
-                  ? "Encrypting your wallet…"
+                  ? t("create.encrypting")
                   : mode === "import"
-                    ? "Import wallet"
-                    : "Create wallet"}
+                    ? t("create.submitImport")
+                    : t("create.submitCreate")}
               </Button>
             </div>
             <p className="text-xs text-dim dark:text-dim-dark">
@@ -465,41 +461,49 @@ export default function CreateWalletPage() {
   );
 }
 
-/** Monospace, selectable display for key material with a copy button. */
+/**
+ * Monospace, selectable display for key material. Only public values get a
+ * copy button (issue #22): the secret key is never offered for copying,
+ * because clipboard managers and sync services silently retain it. Write
+ * the secret down instead.
+ */
 function ReadOnlyField({
   label,
   value,
+  copyLabel,
+  copiedLabel,
   danger = false,
+  copyable = false,
 }: {
   label: string;
   value: string;
+  copyLabel: string;
+  copiedLabel: string;
   danger?: boolean;
+  copyable?: boolean;
 }) {
-  const [copied, setCopied] = useState(false);
-  const copy = () => {
-    void navigator.clipboard
-      .writeText(value)
-      .then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      })
-      .catch(() => setCopied(false));
-  };
   return (
     <div className="mt-4">
       <p className="text-sm font-medium text-ink dark:text-ink-dark">{label}</p>
       <div className="mt-1 flex items-center gap-2">
         <code
+          dir="ltr"
           className={`flex-1 break-all rounded-xl border bg-blush-50 dark:bg-blush-900 p-3 font-mono text-xs ${
             danger ? "border-danger/40 text-danger dark:text-danger-dark" : "border-blush-200 dark:border-blush-800 text-ink dark:text-ink-dark"
           }`}
         >
           {value}
         </code>
-        <Button variant="ghost" onClick={copy}>
-          {copied ? "Copied" : "Copy"}
-        </Button>
+        {copyable && (
+          <CopyButton value={value} label={copyLabel} copiedLabel={copiedLabel} variant="ghost" />
+        )}
       </div>
+      {danger && (
+        <p className="mt-1 text-xs text-dim dark:text-dim-dark">
+          No copy button on purpose: clipboard managers and sync services can
+          retain copied secrets. Write this key down somewhere safe instead.
+        </p>
+      )}
     </div>
   );
 }
@@ -507,10 +511,12 @@ function ReadOnlyField({
 function StrengthMeter({
   score,
   label,
+  strengthText,
   suggestions,
 }: {
   score: number;
   label: string;
+  strengthText: string;
   suggestions: string[];
 }) {
   const tone =
@@ -528,10 +534,10 @@ function StrengthMeter({
                 />
               ))}
             </div>
-            <span className="text-xs font-medium text-dim dark:text-dim-dark">Strength: {label}</span>
+            <span className="text-xs font-medium text-dim dark:text-dim-dark">{strengthText}</span>
           </div>
           {suggestions.length > 0 && (
-            <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-xs text-dim dark:text-dim-dark">
+            <ul className="mt-1.5 list-disc space-y-0.5 ps-4 text-xs text-dim dark:text-dim-dark">
               {suggestions.map((tip) => (
                 <li key={tip}>{tip}</li>
               ))}

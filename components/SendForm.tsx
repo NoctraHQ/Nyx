@@ -31,6 +31,8 @@ import {
   isValidAddress,
   isValidAmount,
   isValidMemo,
+  MAX_MEMO_BYTES,
+  memoByteLength,
   isAmountWithinBalance,
   percentageOfSpendable,
   spendableAfterFee,
@@ -72,10 +74,23 @@ import { describeLifecycleError } from "../lib/stellar/lifecycle";
 import { AddressBook } from "./AddressBook";
 import { browserContactStore, type Contact } from "../lib/contacts";
 import { AddressFingerprint } from "./AddressFingerprint";
+import {
+  addressFingerprint,
+  copyText,
+  DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+} from "../lib/clipboard";
 import { isQrScannerSupported } from "../lib/qr/scanner";
 import { QrScannerModal } from "./QrScannerModal";
 import { buildPaymentReceiptText } from "../lib/payment-receipt";
 import { TxStatusPanel } from "./TxStatusPanel";
+import {
+  DUPLICATE_PAYMENT_WINDOW_MS,
+  findLikelyDuplicate,
+} from "../lib/stellar/duplicate-check";
+import {
+  getRecentHistorySnapshot,
+  subscribeRecentHistory,
+} from "../lib/stellar/recent-history";
 
 /**
  * Federation lookup state for a `name*domain` destination. A resolution is
@@ -248,6 +263,14 @@ export function SendForm() {
     setPhase(result.next);
     return true;
   }, []);
+  const [acknowledgedWarningKey, setAcknowledgedWarningKey] = useState<string | null>(
+    null
+  );
+  const recentHistory = useSyncExternalStore(
+    subscribeRecentHistory,
+    getRecentHistorySnapshot,
+    () => null
+  );
 
   const reloadContacts = () => {
     setContacts(browserContactStore()?.list() ?? []);
@@ -492,6 +515,48 @@ export function SendForm() {
   // underneath and comes back if the destination stops being federated.
   const federationMemo = resolution?.memo;
   const effectiveMemo = federationMemo ?? memo;
+  // Live UTF-8 byte count for the memo counter (#157), measured with the
+  // same helper submit validation uses so the two never disagree. Counts
+  // the effective memo, so a federation-locked memo shows its count too.
+  const memoBytes = memoByteLength(effectiveMemo);
+  const memoOverLimit = memoBytes > MAX_MEMO_BYTES;
+  // Approaching the limit: within one 4-byte emoji of it. There is no
+  // warning token, so this state is emphasis (ink + semibold) rather
+  // than a colour; over the limit is danger plus a textual cue.
+  const memoNearLimit = !memoOverLimit && memoBytes >= MAX_MEMO_BYTES - 4;
+  const paymentDestination = resolution?.accountId ?? trimmedDestination;
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  const historyIsFresh =
+    recentHistory?.account === publicKey &&
+    nowMs - recentHistory.fetchedAt <= DUPLICATE_PAYMENT_WINDOW_MS;
+  const likelyDuplicate =
+    historyIsFresh && recentHistory && selected?.balance
+      ? findLikelyDuplicate(
+          {
+            destination: paymentDestination,
+            assetCode: selected.balance.assetCode,
+            assetIssuer: selected.balance.assetIssuer,
+            amount: amount.trim(),
+            memo: effectiveMemo || undefined,
+          },
+          recentHistory.entries
+        )
+      : null;
+  const isSelfSend = Boolean(publicKey && paymentDestination === publicKey);
+  const warningKey = JSON.stringify([
+    publicKey,
+    paymentDestination,
+    selected?.balance.assetCode,
+    selected?.balance.assetIssuer,
+    amount.trim(),
+    effectiveMemo,
+  ]);
+  const warningAcknowledged = acknowledgedWarningKey === warningKey;
+  const hasPaymentWarning = isSelfSend || likelyDuplicate !== null;
 
   // Debounced federation lookup. Editing is never blocked by a slow
   // server: input stays live, and stale answers are dropped by token.
@@ -848,6 +913,8 @@ export function SendForm() {
       setError(guidance.message);
       return;
     }
+    if (!account || !publicKey) return;
+    if (hasPaymentWarning && !warningAcknowledged) return;
     if (!validateFields()) {
       dispatchPhase({ type: "VALIDATION_FAILED" });
       return;
@@ -900,7 +967,7 @@ export function SendForm() {
         sequence: account.sequence,
         // Federated destinations pay the confirmed resolved account,
         // never the name*domain text itself.
-        destination: resolution ? resolution.accountId : destination.trim(),
+        destination: paymentDestination,
         assetCode: asset.assetCode,
         assetIssuer: asset.assetIssuer,
         amount: amount.trim(),
@@ -1034,12 +1101,14 @@ export function SendForm() {
         explorerTxUrl(txHash),
         stellarConfig.name
       );
-      try {
-        await navigator.clipboard.writeText(text);
+      const result = await copyText(text, {
+        autoClearMs: DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+      });
+      if (result.status === "copied") {
         setCopiedReceipt(true);
         setReceiptCopyFallback(null);
         setTimeout(() => setCopiedReceipt(false), 2000);
-      } catch {
+      } else {
         setReceiptCopyFallback(text);
       }
     };
@@ -1164,7 +1233,10 @@ export function SendForm() {
                 <>
                   <span className="font-sans text-sm">{selectedContact.nickname}</span>
                   <br />
-                  {destination.trim()}
+                  <AddressFingerprint
+                    address={destination.trim()}
+                    className="text-right"
+                  />
                 </>
               ) : (
                 <AddressFingerprint address={destination.trim()} className="text-right" />
@@ -1221,10 +1293,44 @@ export function SendForm() {
             {guidance.message}
           </p>
         )}
-        {error && (
-          <p role="alert" className="mt-3 text-sm text-danger dark:text-danger-dark">
-            {error}
+        {error && <p role="alert" className="mt-3 text-sm text-danger dark:text-danger-dark">{error}</p>}
+        {isSelfSend && (
+          <p className="mt-4 rounded-xl border border-blush-200 bg-blush-50 p-3 text-sm text-ink" role="alert">
+            This payment is going to your own wallet address. Check the destination
+            carefully; self-sends cannot be reversed.
           </p>
+        )}
+        {likelyDuplicate && (
+          <p className="mt-3 rounded-xl border border-blush-200 bg-blush-50 p-3 text-sm text-ink" role="alert">
+            A matching successful payment was found at{" "}
+            {new Date(likelyDuplicate.createdAt).toLocaleString()}.{" "}
+            <ExternalLink
+              href={explorerTxUrl(likelyDuplicate.hash)}
+              className="font-medium text-blush-700 underline"
+            >
+              Review the prior transaction
+            </ExternalLink>
+            .
+          </p>
+        )}
+        {!historyIsFresh && (
+          <p className="mt-3 text-sm text-dim" role="status">
+            Recent payment history is unavailable or stale, so duplicate payments could
+            not be checked.
+          </p>
+        )}
+        {hasPaymentWarning && (
+          <label className="mt-3 flex items-start gap-2 text-sm text-ink">
+            <input
+              type="checkbox"
+              checked={warningAcknowledged}
+              onChange={(event) =>
+                setAcknowledgedWarningKey(event.target.checked ? warningKey : null)
+              }
+              className="mt-0.5 accent-blush-500"
+            />
+            I understand this may be a self-send or duplicate and want to continue.
+          </label>
         )}
         <div className="mt-5 flex gap-3">
           <Button
@@ -1236,7 +1342,7 @@ export function SendForm() {
           </Button>
           <Button
             onClick={() => void confirmSend()}
-            disabled={phase === "submitting" || submissionBlocked}
+            disabled={phase === "submitting" || submissionBlocked || (hasPaymentWarning && !warningAcknowledged)}
           >
             {phase === "submitting"
               ? "Signing and submitting…"
@@ -1421,6 +1527,22 @@ export function SendForm() {
             {destinationPasteWarning}
           </p>
         )}
+        {!federated && isValidAddress(destination.trim()) && (
+          <p
+            className="rounded-xl border border-blush-200 bg-blush-50 px-3 py-2 text-xs text-dim dark:border-blush-800 dark:bg-blush-900 dark:text-dim-dark"
+            role="status"
+          >
+            Destination fingerprint{" "}
+            <span className="font-mono font-semibold text-ink dark:text-ink-dark">
+              {addressFingerprint(destination.trim())}
+            </span>
+            . If you pasted this address, verify the fingerprint matches the
+            recipient&apos;s before sending — especially for large sends.
+            Clipboard-swapping malware changes the middle, so check the first
+            and last characters against a trusted source. This is a warning,
+            not a blocker.
+          </p>
+        )}
         {federation.status === "resolving" && (
           <p className="text-sm text-dim dark:text-dim-dark" role="status">
             Looking up {federation.address}…
@@ -1436,8 +1558,16 @@ export function SendForm() {
             <p className="text-sm font-medium text-ink dark:text-ink-dark">
               {federation.resolution.federatedAddress} resolves to:
             </p>
-            <p className="mt-1 break-all font-mono text-xs text-ink dark:text-ink-dark">
-              {federation.resolution.accountId}
+            <AddressFingerprint
+              address={federation.resolution.accountId}
+              className="mt-1"
+            />
+            <p className="mt-1 text-xs text-dim dark:text-dim-dark">
+              Fingerprint{" "}
+              <span className="font-mono font-semibold text-ink dark:text-ink-dark">
+                {addressFingerprint(federation.resolution.accountId)}
+              </span>{" "}
+              — verify it matches the account you mean to pay.
             </p>
             <dl className="mt-2 space-y-1 text-sm">
               <div className="flex justify-between gap-4">
@@ -1680,29 +1810,53 @@ export function SendForm() {
             )
           )}
         </div>
-        <Input
-          id="send-memo"
-          label={federationMemo ? "Memo (required by federation)" : "Memo (optional)"}
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          placeholder="Up to 28 bytes"
-          value={effectiveMemo}
-          onChange={(e) => {
-            setMemo(e.target.value);
-            setFieldErrors((errs) => ({ ...errs, memo: "" }));
-            setNeedsRevalidation(false);
-            setRevalidationReady(true);
-          }}
-          error={fieldErrors.memo}
-          disabled={Boolean(federationMemo)}
-          hint={
-            federationMemo && resolution
-              ? `Set by ${resolution.domain} and locked while this destination stands — sending without it could lose the funds.`
-              : "Optional. At most 28 bytes; it is public on the ledger."
-          }
-        />
+        <div>
+          <Input
+            id="send-memo"
+            label={federationMemo ? "Memo (required by federation)" : "Memo (optional)"}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="Up to 28 bytes"
+            value={effectiveMemo}
+            onChange={(e) => {
+              setMemo(e.target.value);
+              setFieldErrors((errs) => ({ ...errs, memo: "" }));
+              setNeedsRevalidation(false);
+              setRevalidationReady(true);
+            }}
+            error={fieldErrors.memo}
+            disabled={Boolean(federationMemo)}
+            aria-describedby="send-memo-counter"
+            hint={
+              federationMemo && resolution
+                ? `Set by ${resolution.domain} and locked while this destination stands — sending without it could lose the funds.`
+                : "Optional. At most 28 bytes; it is public on the ledger."
+            }
+          />
+          {/* Live byte counter (#157). Always rendered (neutral 0/28 when
+              empty) with a reserved line height and tabular, fixed-width
+              count, so typing never shifts the layout. Associated via
+              aria-describedby above; deliberately no live region, so it
+              does not announce every keystroke. The n/28 text itself —
+              plus "over the limit" past 28 — carries the state, never
+              colour alone. */}
+          <p
+            id="send-memo-counter"
+            className={`mt-1 min-h-4 text-right text-xs tabular-nums ${
+              memoOverLimit
+                ? "font-semibold text-danger dark:text-danger-dark"
+                : memoNearLimit
+                  ? "font-semibold text-ink dark:text-ink-dark"
+                  : "text-dim dark:text-dim-dark"
+            }`}
+          >
+            <span className="inline-block min-w-[2ch] text-right">{memoBytes}</span>
+            {`/${MAX_MEMO_BYTES} bytes`}
+            {memoOverLimit ? " — over the limit" : ""}
+          </p>
+        </div>
         {guidance.message && (
           <p
             role="status"

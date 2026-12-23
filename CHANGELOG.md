@@ -8,6 +8,59 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **SEP-1 anchor discovery** (`lib/anchors/toml.ts`): allowlist-only HTTPS
+  fetch of `/.well-known/stellar.toml` with size, timeout, and redirect
+  bounds, and a bounded hand-rolled parser that validates the SEP-1 subset
+  Nyx needs and fails closed on hostile or malformed files. Cross-host
+  endpoints are surfaced as warnings, never silently trusted. The shipped
+  allowlist is empty until a maintainer reviews the first anchor.
+- **Anchor transaction status polling** (`lib/anchors/status.ts`,
+  `lib/anchors/history.ts`): SEP-6/24 `/transaction` polling at a
+  ≥10-second cadence with backoff, hidden-tab and locked-wallet pauses, and
+  terminal-state stops. Anchor rows appear in history labelled
+  `statusSource: "anchor"`, distinct from on-chain rows; an explorer link
+  is shown only for a Horizon-confirmed hash.
+- **dApp signing API design** (ADR 0006, `lib/dapp/`): versioned request
+  lifecycle, permission grants, review-before-approve contract, bounded
+  mock request queue with timeout, dedupe, replay, and rate limits, and a
+  strict SEP-7 link parser. Design and prototype only — no live transport
+  and no real signing is reachable.
+- **Soroban contract-token balances** (`lib/soroban/balances.ts`,
+  `lib/soroban/assets.ts`): read-only simulation of `balance(address)` for
+  a local, user-managed contract watchlist (empty by default), exact
+  BigInt i128/decimals formatting, per-asset failure isolation, and a
+  clearly separated "Contract assets" section beside classic balances,
+  labelled as not trustlines with no reserve implications.
+- **Clipboard hygiene** (#22): every copy action goes through a shared
+  helper/component with best-effort auto-clear, permission-denied manual
+  fallback, screen-reader announcements, and address-fingerprint
+  verification on receive and send. Secret keys no longer have a copy
+  button.
+- **Liquidity-pool share positions** (#50): pool-share balances render as
+  distinct read-only positions with exact BigInt pro-rata reserve amounts,
+  fee tier, freshness labelling, and combined direct + pool exposure.
+- **Installable PWA** (#76): web app manifest, icon set including maskable
+  icons, and a dismissible install prompt on the unlocked dashboard only.
+  Installing changes nothing about custody; the app still starts locked.
+  No service worker or offline caching.
+- **Account unit tests** (#82): offline mocked-Horizon suite pinning
+  `lib/stellar/account.ts` behaviour, including known malformed-payload
+  gaps documented as executable pins.
+- **Anchor registry, SEP-10 hardening, typed SEP-6 client, and memo byte
+  counter** (#55, #56, #59, #157): the allowlist is validated at startup
+  (bad entries disabled with a visible reason), each anchor's
+  `stellar.toml` is merged as advertising only — capabilities are the
+  intersection of allowlist and toml, SEP-38 labelled draft/indicative —
+  and the directory shows loading/empty/per-anchor error states. SEP-10
+  challenges are confirmed with the anchor domain and purpose before
+  signing, far-future timebounds are refused, expired challenges are
+  re-fetched once, and tokens are memory-only, expiry-honoured, and
+  dropped on lock. The SEP-6 client types `/info`, `/deposit`,
+  `/withdraw`, and `/transactions`, maps every documented error shape to
+  a handled result, and validates anchor payment instructions before
+  they can be acted on (never auto-sent). The send form memo field shows
+  a live `n/28 bytes` UTF-8 counter.
+
 - **Live incoming-payment watcher** (`lib/stellar/watcher.ts`): read-only
   cursor-based Horizon polling with persisted cursor, dedupe by transaction
   hash + operation index, exact BigInt stroop totals, jittered exponential

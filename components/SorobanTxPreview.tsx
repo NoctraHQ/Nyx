@@ -7,6 +7,7 @@ import { Button } from "./ui/Button";
 import { Card, CardTitle } from "./ui/Card";
 import { useWallet } from "./WalletProvider";
 import { stellarConfig } from "../lib/stellar/config";
+import { copyText } from "../lib/clipboard";
 import { pollSorobanHealth, type RpcHealthStatus } from "../lib/stellar/health";
 import {
   heldAssetContractIds,
@@ -133,9 +134,9 @@ export function SorobanTxPreview({
   }, [xdrText, effectiveSigner, effectiveLedger, effectiveAssetContracts]);
 
   const copyRaw = () => {
-    void navigator.clipboard
-      .writeText(xdrText.trim())
-      .then(() => {
+    void copyText(xdrText.trim())
+      .then((result) => {
+        if (result.status !== "copied") throw new Error("copy failed");
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       })

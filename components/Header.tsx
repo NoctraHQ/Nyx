@@ -5,11 +5,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
 import { useWallet } from "./WalletProvider";
+import { LocaleSwitcher, useLocale } from "./LocaleProvider";
 import { Button } from "./ui/Button";
 import { Dialog } from "./ui/Dialog";
 import { AddressFingerprint } from "./AddressFingerprint";
 import { ThemeToggle } from "./ThemeToggle";
 import { stellarConfig } from "../lib/stellar/config";
+import type { MessageKey } from "../lib/i18n/messages";
 import { RpcHealthBadge } from "./RpcHealthBadge";
 import {
   clearBackupVerification,
@@ -26,17 +28,17 @@ function watchOnlyCount(): number {
   }
 }
 
-const TABS = [
-  { href: "/", label: "Dashboard" },
-  { href: "/send", label: "Send" },
-  { href: "/receive", label: "Receive" },
-  { href: "/receive-request", label: "Receive request" },
-  { href: "/streams", label: "Streams" },
-  { href: "/trustlines", label: "Trustlines" },
-  { href: "/market", label: "Market" },
-  { href: "/swap", label: "Swap quotes" },
-  { href: "/contracts", label: "Contracts" },
-  { href: "/anchors", label: "Anchors" },
+const TABS: { href: string; labelKey: MessageKey }[] = [
+  { href: "/", labelKey: "nav.dashboard" },
+  { href: "/send", labelKey: "nav.send" },
+  { href: "/receive", labelKey: "nav.receive" },
+  { href: "/receive-request", labelKey: "nav.receiveRequest" },
+  { href: "/streams", labelKey: "nav.streams" },
+  { href: "/trustlines", labelKey: "nav.trustlines" },
+  { href: "/market", labelKey: "nav.market" },
+  { href: "/swap", labelKey: "nav.swap" },
+  { href: "/contracts", labelKey: "nav.contracts" },
+  { href: "/anchors", labelKey: "nav.anchors" },
 ];
 
 /**
@@ -48,8 +50,8 @@ const TABS = [
 export function Header() {
   const pathname = usePathname();
   const router = useRouter();
-  const { publicKey, accountLabel, walletStatus, lock, logout, watcherState, watchOnly } =
-    useWallet();
+  const { publicKey, accountLabel, walletStatus, lock, logout, watcherState } = useWallet();
+  const { t } = useLocale();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [lastWalletStatus, setLastWalletStatus] = useState(walletStatus);
@@ -97,7 +99,7 @@ export function Header() {
           </Link>
           {!isCreate && (
             <nav
-              aria-label="Primary navigation"
+              aria-label={t("nav.primaryLabel")}
               className="hidden items-center gap-1 sm:flex"
             >
               {TABS.map((tab) => (
@@ -111,7 +113,7 @@ export function Header() {
                       : "text-dim dark:text-dim-dark hover:text-ink dark:text-ink-dark"
                   }`}
                 >
-                  {tab.label}
+                  {t(tab.labelKey)}
                 </Link>
               ))}
             </nav>
@@ -125,6 +127,7 @@ export function Header() {
             Verify site
           </Link>
           <ThemeToggle />
+          <LocaleSwitcher />
           <RpcHealthBadge />
           {watcherState && (
             <span
@@ -178,7 +181,7 @@ export function Header() {
                 </span>
               )}
               <Button variant="ghost" onClick={lock}>
-                Lock
+                {t("header.lock")}
               </Button>
               <Button
                 variant="ghost"
@@ -187,7 +190,7 @@ export function Header() {
                   setConfirmOpen(true);
                 }}
               >
-                Log out
+                {t("header.logout")}
               </Button>
             </div>
           )}
@@ -199,35 +202,22 @@ export function Header() {
         labelledBy="logout-dialog-title"
         describedBy="logout-dialog-summary"
       >
-        <h2
-          id="logout-dialog-title"
-          className="text-base font-semibold text-ink dark:text-ink-dark"
-        >
-          Log out and delete this wallet?
+        <h2 id="logout-dialog-title" className="text-base font-semibold text-ink dark:text-ink-dark">
+          {t("logout.title")}
         </h2>
         <div
           id="logout-dialog-summary"
           className="mt-2 space-y-2 text-sm text-ink dark:text-ink-dark"
         >
           <p>
-            Account{" "}
-            <span className="font-mono text-xs">
+            {t("logout.accountPrefix")}{" "}
+            <span dir="ltr" className="inline-block font-mono text-xs">
               {publicKey ? `${publicKey.slice(0, 6)}\u2026${publicKey.slice(-6)}` : ""}
             </span>
           </p>
-          <p>
-            Log out deletes the encrypted wallet stored in this browser. Your funds stay
-            on-chain, but only your secret-key backup can restore access to them. There is
-            no password recovery.
-          </p>
-          <p>
-            Lock is different: it keeps the stored wallet in this browser and only clears
-            the key from memory, so your password can unlock it again.
-          </p>
-          <p className="font-medium text-danger dark:text-danger-dark">
-            If you do not have the secret key saved somewhere safe, cancel now and back it
-            up first.
-          </p>
+          <p>{t("logout.warningDelete")}</p>
+          <p>{t("logout.warningLockDifference")}</p>
+          <p className="font-medium text-danger dark:text-danger-dark">{t("logout.warningBackupFirst")}</p>
         </div>
         <label className="mt-4 flex items-start gap-2 text-sm text-ink dark:text-ink-dark">
           <input
@@ -236,15 +226,14 @@ export function Header() {
             onChange={(e) => setAcknowledged(e.target.checked)}
             className="mt-0.5 accent-blush-500"
           />
-          I understand this deletes the wallet from this browser, and I have my secret-key
-          backup saved somewhere safe.
+          {t("logout.acknowledge")}
         </label>
         <div className="mt-5 flex justify-end gap-3">
           <Button variant="secondary" onClick={closeConfirm}>
-            Cancel
+            {t("logout.cancel")}
           </Button>
           <Button variant="danger" disabled={!acknowledged} onClick={doLogout}>
-            Delete wallet and log out
+            {t("logout.confirm")}
           </Button>
         </div>
       </Dialog>

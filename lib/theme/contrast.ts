@@ -10,13 +10,28 @@ type Palette = {
   blush: Record<string, string>;
 };
 
-const colors = tailwindConfig.theme?.extend?.colors as unknown as Palette;
+type RawPalette = {
+  ink: string | { DEFAULT: string };
+  dim: string | { DEFAULT: string };
+  success: string | { DEFAULT: string };
+  danger: string | { DEFAULT: string };
+  white: string;
+  blush: Record<string, string>;
+};
+
+const colors = tailwindConfig.theme?.extend?.colors as unknown as RawPalette;
+
+// Tokens with a dark-mode variant are { DEFAULT, dark } objects in the
+// Tailwind config; contrast checks run against the light (DEFAULT) value.
+function defaultColor(value: string | { DEFAULT: string }): string {
+  return typeof value === "string" ? value : value.DEFAULT;
+}
 
 export const THEME_PALETTE: Palette = {
-  ink: colors.ink,
-  dim: colors.dim,
-  success: colors.success,
-  danger: colors.danger,
+  ink: defaultColor(colors.ink),
+  dim: defaultColor(colors.dim),
+  success: defaultColor(colors.success),
+  danger: defaultColor(colors.danger),
   white: colors.white,
   blush: colors.blush,
 };

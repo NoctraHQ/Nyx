@@ -8,6 +8,7 @@ import { explorerTxUrl } from "../lib/stellar/config";
 import { formatAbsoluteHistoryTime } from "../lib/history/grouping";
 import { explainHistoryFailure } from "../lib/stellar/history-errors";
 import type { HistoryOperationEntry } from "../lib/stellar/history";
+import { copyText, DEFAULT_CLIPBOARD_AUTO_CLEAR_MS } from "../lib/clipboard";
 
 /** Human-readable label for a Stellar operation type. */
 export function formatOperationTypeLabel(operationType?: string): string {
@@ -74,15 +75,18 @@ function CopyFieldButton({
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error("no clipboard");
-      await navigator.clipboard.writeText(value);
+    const result = await copyText(value, {
+      autoClearMs: DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+    });
+    if (result.status === "copied") {
       setCopied(true);
       onAnnounce(`${label} copied.`);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
+    } else {
       setCopied(false);
-      onAnnounce(`Could not copy ${label.toLowerCase()}.`);
+      onAnnounce(
+        `Could not copy ${label.toLowerCase()}. Select the value and copy it manually.`
+      );
     }
   };
 

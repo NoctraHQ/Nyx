@@ -60,6 +60,10 @@ export const KNOWN_ENTRIES: readonly KnownEntry[] = [
     key: "nyx.dapp.permissions.v1",
     purpose: "Origin-scoped dApp permission grants (no secrets, bounded expiry).",
   },
+  {
+    key: "nyx.locale.v1",
+    purpose: "Selected UI language code (non-secret display preference).",
+  },
 ];
 
 /** Subset of keys this panel is allowed to clear. */

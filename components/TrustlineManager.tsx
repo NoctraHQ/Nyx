@@ -43,6 +43,10 @@ import { AssetSearch } from "./AssetSearch";
 import { TrustlineLimitsDashboard } from "./TrustlineLimitsDashboard";
 import { AddressFingerprint } from "./AddressFingerprint";
 import { PriceHistory } from "./PriceHistory";
+import {
+  LiquidityPoolPositions,
+  useLiquidityPoolPositions,
+} from "./LiquidityPoolPositions";
 
 /**
  * Async issuer-metadata enrichment (issue #45). Rendering never waits on
@@ -228,6 +232,7 @@ export function TrustlineManager() {
       }),
     [publicKey, balances, reserve, notFunded, code, issuer, fetchedAt]
   );
+  const poolPositions = useLiquidityPoolPositions(account, fetchedAt);
   const { snapshot } = useConnectivity();
   const guidance = connectivityGuidance(snapshot);
   const submissionBlocked = guidance.level === "block";
@@ -547,6 +552,12 @@ export function TrustlineManager() {
             : ""}
         </p>
       </Card>
+
+      <LiquidityPoolPositions
+        result={poolPositions.result}
+        directBalances={balances}
+        loading={poolPositions.loading}
+      />
 
       {account && <TrustlineLimitsDashboard account={account} fetchedAt={fetchedAt} />}
 

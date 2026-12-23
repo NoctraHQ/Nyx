@@ -13,8 +13,9 @@ in [docs/backlog.md](backlog.md).
 1. **Pick an issue** labelled `Stellar Wave` in the GitHub issue list. Each one
    states the files it touches, its acceptance criteria, and what is explicitly
    out of scope.
-2. **Apply** in the Drips Wave app (not only in the issue thread). Maintainers
-   assign one contributor per issue to avoid duplicate work.
+2. **Apply** for the issue in the [Drips Wave app](https://www.drips.network/app)
+   (not only in the issue thread). Maintainers assign one contributor per
+   issue to avoid duplicate work.
 3. **Comment on the issue** to claim it, with your approach in two sentences.
    If you disagree with the acceptance criteria, say so before writing code.
 4. **Open a PR** that closes the issue (`Closes #123`) and signs its commits

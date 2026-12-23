@@ -12,6 +12,8 @@ import {
   isValidAssetCode,
   isValidIssuer,
   isValidMemo,
+  MAX_MEMO_BYTES,
+  memoByteLength,
   percentageOfSpendable,
   spendableAfterFee,
   parseAmountToStroops,
@@ -273,6 +275,62 @@ describe("isValidMemo", () => {
     // 7 four-byte emoji = 28 bytes: fits. 8 = 32 bytes: too long.
     expect(isValidMemo("🌑".repeat(7))).toBe(true);
     expect(isValidMemo("🌑".repeat(8))).toBe(false);
+  });
+});
+
+describe("memoByteLength", () => {
+  it("counts an empty memo as 0 bytes", () => {
+    expect(memoByteLength("")).toBe(0);
+  });
+
+  it("counts ASCII at one byte per character, either side of the limit", () => {
+    expect(memoByteLength("a".repeat(27))).toBe(27);
+    expect(memoByteLength("a".repeat(28))).toBe(MAX_MEMO_BYTES);
+    expect(memoByteLength("a".repeat(29))).toBe(29);
+  });
+
+  it("counts a 4-byte emoji as 4 bytes", () => {
+    // 7 emoji = exactly 28 bytes (valid); one more jumps to 32.
+    expect(memoByteLength("🌑".repeat(7))).toBe(28);
+    expect(memoByteLength("🌑".repeat(8))).toBe(32);
+    // 25 ASCII + one emoji = 29 bytes: over by a single emoji.
+    expect(memoByteLength(`${"a".repeat(25)}🌑`)).toBe(29);
+  });
+
+  it("counts accented (2-byte) characters as 2 bytes", () => {
+    // é as the single precomposed code point U+00E9.
+    expect(memoByteLength("\u00e9")).toBe(2);
+    expect(memoByteLength("\u00e9".repeat(14))).toBe(28);
+    expect(memoByteLength("\u00e9".repeat(15))).toBe(30);
+  });
+
+  it("counts mixed-width text byte by byte", () => {
+    // 1 (a) + 2 (é) + 3 (月, U+6708) + 4 (🌑) = 10 bytes, 4 characters.
+    expect(memoByteLength("a\u00e9\u6708🌑")).toBe(10);
+    // 9 three-byte characters + 1 ASCII = exactly 28 bytes.
+    expect(memoByteLength(`${"\u6708".repeat(9)}a`)).toBe(28);
+  });
+
+  it("counts a long paste in full, well past the limit", () => {
+    expect(memoByteLength("x".repeat(200))).toBe(200);
+    expect(memoByteLength("🌑".repeat(100))).toBe(400);
+  });
+
+  it("agrees with isValidMemo at and around the limit", () => {
+    const samples = [
+      "",
+      "a".repeat(28),
+      "a".repeat(29),
+      "🌑".repeat(7),
+      "🌑".repeat(8),
+      "\u00e9".repeat(14),
+      "\u00e9".repeat(15),
+      `${"a".repeat(25)}🌑`,
+      "x".repeat(200),
+    ];
+    for (const sample of samples) {
+      expect(isValidMemo(sample)).toBe(memoByteLength(sample) <= MAX_MEMO_BYTES);
+    }
   });
 });
 

@@ -238,6 +238,13 @@ Data: [funded accounts and multi-page payments](qa-cookbook.md#recipe-6-multi-pa
       and a fee of ~0.0000100 XLM. Nothing is signed until you confirm.
 - [ ] **Confirm and send** → success screen shows a tx hash and a working
       explorer link.
+- [ ] Send the same amount, asset, destination, and memo again within five
+      minutes → the review warns and links to the earlier transaction; the
+      acknowledgement checkbox is required, then permits the repeat. Change
+      the memo and verify it is not treated as a duplicate.
+- [ ] Send to your own address → review warns and requires acknowledgement.
+      With no loaded or fresh history, review says duplicate checking was not
+      possible rather than implying it passed.
 - [ ] Dashboard activity lists the sent payment in deep neutral with the
       memo; account 2 shows it received in muted green.
 - [ ] Available XLM reflects the reserve note (1 XLM base + 0.5 per
@@ -310,6 +317,12 @@ and [failed payment](qa-cookbook.md#recipe-5-failed-payment).
 - [ ] Receive page: public key matches the header and the one shown at
       creation; copy button gives "Copied!"; QR scans into a Stellar app as
       the same key.
+- [ ] **Share address** opens the browser share sheet with only the network
+      name and public address; cancel it and verify Nyx copies the address
+      instead. Without Web Share, the button is labelled **Copy to share**.
+- [ ] Download the QR PNG, scan it back into a Stellar app, and verify it
+      resolves to the exact public key. Confirm the image names testnet or
+      mainnet and contains no balance or secret.
 - [ ] Send to that address from account 2 → arrives, activity shows the
       received row in green.
 
@@ -1467,3 +1480,121 @@ Manual spot-checks: direct URL while locked, lock while on page,
 unlock-then-lock in another tab, back/forward and bfcache restore after
 lock, reload while locked, corrupted session state, and a slow Horizon
 response arriving after lock — none may render or fetch sensitive data.
+## 28. Recent DEX trades (issue #116)
+- [ ] **Trustlines** page → **Recent trades** lists trades newest first for
+      XLM and one trusted asset, with exact amounts and the price labelled
+      "counter per base".
+- [ ] Both pickers list only XLM and assets this account trusts. Choosing
+      the same asset on both sides shows an explanation and loads nothing.
+- [ ] A pair with no trades shows "No recent trades — this asset may be
+      illiquid on testnet", not an error.
+- [ ] **Load more** appends older trades with no repeats, then shows "End of
+      trade history." and the button disappears.
+- [ ] Prices that do not divide evenly show "≈" and a hover tooltip with the
+      exact fraction. Swapping base and counter inverts the price.
+- [ ] Switch to another tab for over a minute and back: it refreshes without
+      duplicating rows, and "updated … ago" is accurate.
+- [ ] Manual testnet check against a pair with known trades; compare a few
+      rows with a block explorer.
+- [ ] While **Load more** is still loading, press **Refresh** on a busy pair:
+      the stale older page is not appended (no gap or duplicate rows).
+- [ ] If Horizon returns records Nyx cannot read, a red notice says how many
+      were not shown and that the list may be incomplete. An all-skipped page
+      does not claim the market is illiquid.
+## 29. Anchor fee comparison (issue #123)
+- [ ] The component takes an injected data source and makes no network
+      calls; it is covered by `tests/anchor-fees.test.ts` and
+      `tests/components/anchor-fee-table.test.tsx`.
+- [ ] Fields an anchor did not send read "Not advertised", never 0.
+- [ ] With an amount entered, rows sort by total fee, unknown fees follow,
+      and anchors that disabled the direction come last.
+- [ ] Amounts under a minimum or over a maximum are flagged inline and the
+      row stays visible.
+- [ ] Old data is labelled stale and shows its timestamp, and the "final
+      fees are set by the anchor" notice is always visible.
+- [ ] Enter an amount above an anchor's max (or below its min): that row is
+      flagged "Cannot take this amount", stays listed, and ranks after anchors
+      that can take the amount even if its fee is lower.
+- [ ] A disabled anchor shows "Disabled by anchor" in its own anchor cell, is
+      dimmed and sorted last; an anchor with no `enabled` field says
+      "Availability not advertised".
+## 34. Liquidity-pool share positions (issue #50)
+
+Automated coverage is `tests/liquidity-pools.test.ts` (detection incl.
+zero trustlines and both Horizon asset-type spellings, exact pro-rata
+math incl. 100% holder, dust rounding to zero, very large reserves,
+gone issuer, snapshot skew, same-pair different fee tiers, unavailable
+pool data) and `tests/components/liquidity-pool-positions.test.tsx`.
+
+Read-only testnet verification actually performed 2026-12-21 (no
+transactions signed or submitted): Horizon testnet account
+`GDT524NILBGWTUNIEIOXTTUBN5FSA7N3NGD3WTJQR2U3CHEPKY3BKNMK` holds
+100.0000000 shares (`asset_type: liquidity_pool_shares`) of pool
+`fffe41b70a6a47d078bfcff3bb12862bde40324d7e4e482466d33e5e709871ca`
+(fee 30 bp, total shares 100.0000000, reserves 100 TEST /
+100 TESTASSET, last modified ledger 5962326). Pro-rata underlying
+computed with the module's floor formula: 1,000,000,000 stroops
+(100 units) of each reserve — the 100%-holder case. This verified
+live Horizon shapes and math only; rendering that account end-to-end
+in the Nyx UI was not done (it is not a Nyx wallet), so the manual
+UI pass below remains open.
+
+- [ ] Import/create a testnet account holding pool shares (join a pool
+      externally; Nyx cannot deposit) and confirm the dashboard and
+      `/trustlines` show a distinct **Liquidity pool positions** card:
+      pair assets with issuers, fee tier, share amount/percentage,
+      underlying equivalents, and the read-only explainer.
+- [ ] Hold a reserve asset directly as well and confirm **Combined
+      exposure** equals direct + pool underlying, with shares not
+      counted as the reserve asset.
+- [ ] Block the Horizon pool endpoint in DevTools and refresh: shares
+      still render with underlying marked unknown.
+- [ ] Confirm ordinary XLM/issued balances are unchanged and pool
+      shares never appear as a spendable asset row.
+## 35. Clipboard and secret-display hygiene (issue #22)
+
+Automated coverage: `tests/clipboard.test.ts` (helper success, denial,
+unavailable API, secret refusal, auto-clear race/read-back denial, source
+audit for ad-hoc clipboard writes) and
+`tests/components/copy-button.test.tsx` (announcement, manual-selection
+fallback, secret refusal). The manual pass below covers real browser
+permission behaviour the mocks cannot.
+
+### Desktop (Chromium and Firefox)
+
+- [ ] **Receive copy + fingerprint:** on `/receive`, note the fingerprint
+      (`GABCDE…UVWXYZ`), click **Copy address**, paste into a text editor,
+      and confirm the pasted address starts/ends with the fingerprint.
+      Screen reader announces "address copied".
+- [ ] **Auto-clear (best-effort):** copy the receive address, wait 60s
+      without copying anything else, then paste — on browsers that allow
+      clipboard read-back the paste is empty. Copy something else within
+      the 60s and confirm that newer content survives past the deadline.
+      Where read-back is denied, confirm nothing is wiped and the UI copy
+      does not promise clearing.
+- [ ] **Permission denied:** deny clipboard permission (site settings) or
+      serve over plain HTTP on a non-localhost origin, click **Copy
+      address**, and confirm selectable fallback text appears with a
+      manual-copy instruction, no error page, and the address is intact.
+- [ ] **Send verify-on-paste:** paste a valid `G…` destination into
+      `/send`; the fingerprint warning appears (non-blocking) and matches
+      the destination's first/last six characters. Review shows the
+      grouped fingerprint for plain, contact, and federated destinations.
+- [ ] **Secret has no copy button:** create a wallet; the public key has a
+      **Copy** button, the secret key does not, and the "clipboard
+      managers and sync services" note is shown. Confirm no copy control
+      exists for passwords on `/create` or `/unlock`.
+
+### Mobile (Chromium Android / Safari iOS, 390×844)
+
+- [ ] **Receive copy:** tap **Copy address**, paste into another app, and
+      verify the fingerprint. Note any OS clipboard toast/history entry —
+      record it; Nyx cannot suppress OS-level retention.
+- [ ] **Clipboard sync:** with cross-device clipboard sync enabled, copy
+      the address and check whether it appears on the paired device;
+      record the result against the best-effort auto-clear copy.
+- [ ] **Permission-denied / unavailable:** in a browser or webview without
+      Clipboard API access, confirm the selectable fallback appears and
+      long-press selection copies the full address without truncation.
+- [ ] **Screen reader:** with TalkBack/VoiceOver, copy success and failure
+      are announced, and the fingerprint is reachable and readable.

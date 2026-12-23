@@ -354,6 +354,16 @@ function describeSimulationFailure(error: string): string {
   return `The contract call would fail: ${capped}`;
 }
 
+export interface SimulateContractCallOptions {
+  /**
+   * Fetch footprint-entry TTLs (one extra `getLedgerEntries` RPC) for the
+   * preview. Callers that only need the return value — e.g. token-balance
+   * reads across a whole watchlist (#68) — pass `false` to respect RPC
+   * rate posture. Defaults to true, preserving the invoke-preview shape.
+   */
+  includeFootprintTtl?: boolean;
+}
+
 /**
  * Simulate a contract call read-only and decode the preview.
  *
@@ -366,7 +376,8 @@ function describeSimulationFailure(error: string): string {
  */
 export async function simulateContractCall(
   params: SimulateParams,
-  client: SimulationRpcClient = defaultSimulationClient()
+  client: SimulationRpcClient = defaultSimulationClient(),
+  options: SimulateContractCallOptions = {}
 ): Promise<SimulationPreview> {
   validateParams(params);
   // Encode up front so argument errors surface before any network call.
@@ -404,11 +415,13 @@ export async function simulateContractCall(
   // whole preview, so this stays best-effort.
   const ttlByKeyXdr = new Map<string, number>();
   try {
-    const data = response.transactionData.build();
-    const keys = [
-      ...data.resources.footprint.readOnly,
-      ...data.resources.footprint.readWrite,
-    ].slice(0, 200);
+    const data =
+      options.includeFootprintTtl === false ? null : response.transactionData.build();
+    const keys = (
+      data
+        ? [...data.resources.footprint.readOnly, ...data.resources.footprint.readWrite]
+        : []
+    ).slice(0, 200);
     if (keys.length > 0) {
       const entries = await client.getLedgerEntries(...keys);
       for (const entry of entries.entries ?? []) {

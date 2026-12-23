@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { explorerAccountUrl } from "../lib/stellar/config";
+import { copyText, DEFAULT_CLIPBOARD_AUTO_CLEAR_MS } from "../lib/clipboard";
 import { ExternalLink } from "./ui/ExternalLink";
 import {
   formatExactAmount,
@@ -136,12 +137,14 @@ export function AssetDetail({
 
   const copyIssuer = async () => {
     if (!assetIssuer) return;
-    try {
-      await navigator.clipboard.writeText(assetIssuer);
-      setCopyMessage("Issuer copied.");
-    } catch {
-      setCopyMessage("Could not copy the issuer. Select and copy the address above.");
-    }
+    const result = await copyText(assetIssuer, {
+      autoClearMs: DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+    });
+    setCopyMessage(
+      result.status === "copied"
+        ? "Issuer copied."
+        : "Could not copy the issuer. Select and copy the address above."
+    );
   };
 
   return (

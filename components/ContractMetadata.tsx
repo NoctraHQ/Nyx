@@ -9,6 +9,7 @@ import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Card, CardTitle } from "./ui/Card";
 import { Input } from "./ui/Input";
+import { copyText, DEFAULT_CLIPBOARD_AUTO_CLEAR_MS } from "../lib/clipboard";
 
 const CHECKS = [
   { key: "name", label: "name()" },
@@ -68,10 +69,12 @@ export function ContractMetadata() {
 
   const copyContractId = async () => {
     if (!metadata) return;
-    try {
-      await navigator.clipboard.writeText(metadata.contractId);
+    const result = await copyText(metadata.contractId, {
+      autoClearMs: DEFAULT_CLIPBOARD_AUTO_CLEAR_MS,
+    });
+    if (result.status === "copied") {
       setCopied(true);
-    } catch {
+    } else {
       setError("Clipboard access was unavailable. Select and copy the contract id instead.");
     }
   };

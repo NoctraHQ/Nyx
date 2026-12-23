@@ -14,6 +14,7 @@ import {
   validateSep10Config,
   type ChallengeSigner,
   type Sep10AnchorConfig,
+  type Sep10Confirmation,
 } from "./auth";
 
 /**
@@ -133,6 +134,11 @@ export interface Sep24Deps {
   storage?: AnchorStorage | null;
   now?: () => number;
   signal?: AbortSignal;
+  /**
+   * Explicit user confirmation before SEP-10 signing (anchor domain +
+   * purpose). The anchor flow supplies one; see `Sep10Deps.confirm`.
+   */
+  confirmAuth?: (info: Sep10Confirmation) => boolean | Promise<boolean>;
 }
 
 function defaultStorage(): AnchorStorage | null {
@@ -1046,6 +1052,8 @@ export class Sep24Client {
       fetchFn: this.deps.fetchFn,
       sign: this.deps.sign,
       signal: this.deps.signal,
+      confirm: this.deps.confirmAuth,
+      now: this.deps.now,
     });
   }
 

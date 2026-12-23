@@ -6,25 +6,26 @@ labels: good first issue
 assignees: ""
 ---
 
+> **Security issue?** Do not report vulnerabilities publicly. Follow the
+> private reporting instructions in [SECURITY.md](https://github.com/NoctraHQ/Nyx/blob/main/SECURITY.md).
+
 > Copy the matching entry from [docs/backlog.md](../../docs/backlog.md)
 > into this template when opening the issue.
 
 ## Task
 
-One-paragraph description of the change.
+One-paragraph description copied from the backlog.
 
 ## Files it touches
 
-- `path/to/file` — what needs to change there
+Copy the paths and descriptions from the backlog.
 
 ## Acceptance criteria
 
-- [ ] Criterion 1
-- [ ] Criterion 2
-- [ ] `npm run lint && npm run typecheck && npm test` all pass
+Copy the measurable criteria from the backlog, including relevant tests.
 
 ## Help along the way
 
 New here? Read [CONTRIBUTING.md](../../CONTRIBUTING.md) for setup and
-conventions, and ask questions in this thread — guidance is part of what
-makes these issues "first".
+conventions. Ask questions before starting if the scope or maintainer-only
+boundaries are unclear.

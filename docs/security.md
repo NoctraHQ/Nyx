@@ -24,6 +24,7 @@ Nyx writes the keys below to `localStorage` (among others documented in their ow
 | `nyx:anchors:sep24:pending:v1` | `lib/anchors/sep24.ts`          | Yes                          | JSON object of in-progress SEP-24 anchor deposit/withdraw session IDs. Never contains SEP-10 tokens or funds.                         |
 | `nyx.notifications.prefs.v1`   | `lib/notifications/incoming.ts` | Yes                          | Opt-in boolean flags (`enabled`, `detailed`) for local incoming-payment notifications. Default off.                                   |
 | `nyx.notifications.seen.v1`    | `lib/notifications/incoming.ts` | Yes                          | Per-account last-seen Horizon paging token and bounded list of operation IDs for deduplication. Never contains amounts or balances.   |
+| `nyx.locale.v1`                | `lib/i18n/messages.ts`  | Yes                          | Selected UI language code (`en`, `ar`). Non-secret display preference; does not affect lock, session, or keystore state.              |
 
 **Rules**:
 
@@ -315,6 +316,49 @@ draft user-facing disclosure and prioritised maintainer backlog. It is a
 design document; no network-send or keystore/session behaviour changed with
 it.
 
+## Clipboard and on-screen secret-display hygiene (issue #22)
+
+Copying an address is routine; copying anything secret-adjacent is where
+clipboard managers, sync services, and other apps silently retain value.
+Nyx's clipboard policy is enforced in one place — `copyText` in
+`lib/clipboard.ts`, used directly or through `components/ui/CopyButton.tsx`
+by every copy affordance in the app. No ad-hoc `navigator.clipboard` writes
+remain outside that helper (a source-audit test enforces this).
+
+- **What may be copied:** public values only — account/contract/issuer
+  addresses, transaction hashes, memos, receipts, and redacted diagnostics.
+  The secret key and passwords are never offered a copy button. The create
+  flow shows the secret once for manual transcription with an explicit
+  "no copy button on purpose" note, and the helper itself refuses any
+  payload containing a secret-shaped (`S…`, 56-character) value, whole or
+  embedded, so a receipt or diagnostic that somehow picked one up cannot
+  leak it through a copy button.
+- **User gesture only:** writes happen from an explicit click/tap handler.
+  Nothing copies on render, on a timer, or in the background.
+- **Auto-clear is best-effort, never promised:** copy actions request a
+  60-second auto-clear. It only fires when the platform allows reading the
+  clipboard back and the clipboard still contains exactly what Nyx wrote;
+  newer user content is never wiped, and when read-back is unavailable or
+  denied Nyx does not clear blindly. Clipboard managers and cross-device
+  sync may retain their own copies regardless, and UI copy says so.
+- **Permission denial degrades, never errors:** when the Clipboard API is
+  unavailable (insecure context, old browser) or permission is denied, the
+  UI shows the value as selectable text for manual copying and announces
+  the failure to screen readers. No value is lost and no raw error is shown.
+- **Anti-substitution fingerprint:** receive and send both show the same
+  first/last-six-character fingerprint (`GABCDE…UVWXYZ`). Receive prompts
+  the user to verify it after pasting; SendForm shows it for a valid
+  destination (and for the federation-resolved account) as a non-blocking
+  verify-on-paste warning, especially for large sends. The grouped
+  `AddressFingerprint` display remains the full-address check on review.
+- **Limits:** Nyx cannot control browser extensions, OS clipboard history,
+  or sync services, and does not claim to. Manual selection of the
+  one-time secret display remains possible by design — backup requires
+  transcription — but Nyx never puts a secret on the clipboard itself.
+
+Manual checks live in
+[docs/testing-checklist.md](testing-checklist.md#34-clipboard-and-secret-display-hygiene-issue-22).
+
 ## If the user's device is compromised
 
 Advise users (and remember when testing):
@@ -527,6 +571,20 @@ documents, biometrics, and payout details are never-touch. No KYC value or
 SEP-12 payload enters localStorage, URLs, logs, exports, or support bundles;
 the SEP-10 JWT stays in memory only and is cleared on lock, logout, and tab
 close. The former `noopener` exception is unrelated and unchanged.
+
+### dApp signing API prototype (#67)
+
+[ADR 0006](adr/0006-signing-api.md) designs a versioned dApp signing API
+(connect / signTransaction, SEP-7 links, postMessage popup transport) and
+`lib/dapp/` prototypes its request queue, permission grants, and
+review-before-approve contract with a mock transport. It is **not a live
+endpoint**: nothing in `lib/dapp/` imports `lib/wallet/**`, no signer is
+wired (approval without a host-injected executor fails `unsupported`),
+grants are in-memory only (no new `localStorage` key), and no blind or
+background signing exists in the design. Before any live transport ships,
+maintainers must wire the signer seam, review the CSP/`frame-ancestors`
+posture so Nyx cannot be iframed by a dApp, and keep it testnet-only —
+all flagged in the ADR, none changed by the prototype.
 
 ## Security status
 
