@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 
 import { Card, CardTitle } from "./ui/Card";
+import { ExternalLink } from "./ui/ExternalLink";
 
 /**
  * Anti-phishing cues (issue #23).
@@ -128,14 +129,12 @@ export function VerifySiteHelp() {
           </li>
           <li>
             Report the clone to the maintainers using{" "}
-            <a
+            <ExternalLink
               className="font-medium text-blush-500 hover:text-blush-600"
               href="https://github.com/NoctraHQ/Nyx/security"
-              target="_blank"
-              rel="noreferrer"
             >
               GitHub private vulnerability reporting
-            </a>
+            </ExternalLink>
             . Include the lookalike address and a screenshot; never include your password
             or secret key.
           </li>

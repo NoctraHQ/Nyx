@@ -33,6 +33,10 @@ export interface ConnectedAppsProps {
   now?: () => number;
 }
 
+/** Stable default clock: a fresh arrow per render would recreate the
+ * store and re-run the grants effect in an infinite render loop. */
+const DEFAULT_NOW = () => Date.now();
+
 function formatExpiry(expiresAt: number, nowMs: number): string {
   const remainingMs = Math.max(0, expiresAt - nowMs);
   const remainingMinutes = Math.ceil(remainingMs / 60_000);
@@ -59,7 +63,7 @@ export function ConnectedApps({
   account: accountProp,
   network: networkProp,
   allowDevFixtures = false,
-  now = () => Date.now(),
+  now = DEFAULT_NOW,
 }: ConnectedAppsProps = {}) {
   const wallet = useWallet();
   const activeAccount = accountProp !== undefined ? accountProp : wallet.publicKey;

@@ -162,10 +162,10 @@ describe("Create screen cues and password-prompt copy", () => {
 
     const text = h.text();
     expect(text).toContain("Import and protect your key");
-    expect(text).toContain("Nyx asks for it only here when you choose import");
+    expect(text).toContain("It asks for your secret key only if you choose import on this page");
     expect(text).toContain("Starts with S, 56 characters");
     expect(text).not.toContain("35 characters");
-    expect(text).toContain("Support will never ask for it.");
+    expect(text).toContain("Nyx support will never ask for your password or secret key by email, chat, or message.");
     expect(text).toContain("Nyx asks for this password to encrypt your wallet");
     expect(text).toContain("Support will never ask for it or your secret key.");
     expect(text).toContain(

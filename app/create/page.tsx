@@ -258,8 +258,9 @@ export default function CreateWalletPage() {
           >
             {walletStatus === "damaged" ? `Go to recovery ${arrow}` : `${t("create.goToUnlock")} ${arrow}`}
           </button>
-          <label className="mt-3 flex items-start gap-2 text-sm text-ink dark:text-ink-dark">
+          <label htmlFor="create-replace-acknowledged" className="mt-3 flex items-start gap-2 text-sm text-ink dark:text-ink-dark">
             <input
+              id="create-replace-acknowledged"
               type="checkbox"
               checked={replaceAcknowledged}
               onChange={(e) => setReplaceAcknowledged(e.target.checked)}
@@ -433,7 +434,7 @@ export default function CreateWalletPage() {
                   {t("create.back")}
                 </Button>
               )}
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" disabled={busy || !passwordReady}>
                 {busy
                   ? t("create.encrypting")
                   : mode === "import"

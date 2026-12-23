@@ -79,3 +79,29 @@ in the PR; do not claim these from a local build):
       uncropped inside the safe zone.
 - [ ] Start URL/scope behave the same on the Netlify preview origin and
       production (both are origin-relative `/`).
+
+## Standalone presentation (issue #148)
+
+- The existing viewport-fit=cover remains enabled. The top-level viewport
+  reserves physical top/left/right safe-area insets once (including landscape
+  and RTL); the main, footer and fixed navigation reserve the bottom inset.
+  The bottom navigation still yields to a focused form field.
+- The page theme-color follows the resolved Light/Dark/System preference
+  using blush-50 and blush-950, not merely the operating system preference.
+  The manifest brand colour is unchanged. iOS controls native status-bar
+  styling and may not honour dynamic theme-color; keep the existing Apple
+  status-bar metadata rather than introducing conflicting manifest settings.
+- Display mode detection supports the standard media query and iOS
+  navigator.standalone, and exposes only a presentation attribute. Install
+  guidance is hidden in standalone mode; WalletGate, session timers and the
+  network notice retain the same behaviour in both modes.
+- Vertical overscroll is contained at the document boundary. Inner lists
+  keep normal scrolling; no touch-event cancellation or fixed body lock.
+
+Run `npm run test:e2e -- e2e/standalone-pwa.spec.ts` for browser versus
+standalone emulation at 360/430px, simulated insets, keyboard focus, landscape,
+theme and lock checks. The spec writes dashboard/locked PNGs in test-results.
+The mock display-mode signal and CSS insets are not a real installed PWA or
+a real hardware notch. Record actual screenshots from that run in the PR;
+real iOS/Android installed launch, native status-bar colour and keyboard
+behaviour still require manual device verification.

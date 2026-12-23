@@ -14,18 +14,15 @@ import { WalletGate } from "../components/WalletGate";
 import { WalletProvider } from "../components/WalletProvider";
 import { DISPLAY_PREFERENCES_SCRIPT } from "../lib/display-preferences";
 import { LOCALE_PREFERENCE_SCRIPT } from "../lib/i18n/messages";
-import { DARK_PAGE_BG, LIGHT_PAGE_BG, THEME_INIT_SCRIPT } from "../lib/theme";
+import { LIGHT_PAGE_BG, THEME_INIT_SCRIPT } from "../lib/theme";
+import { DisplayModePresentation } from "../components/DisplayModePresentation";
 
-// viewport-fit=cover lets the bottom navigation respect the device
-// safe-area inset on notched phones.
+// Fill the installed viewport; CSS reserves the device safe areas.
 export const viewport: Viewport = {
   viewportFit: "cover",
-  // Browser chrome follows the page background token per colour scheme;
-  // the manifest theme_color is the blush-500 brand accent (#76).
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: LIGHT_PAGE_BG },
-    { media: "(prefers-color-scheme: dark)", color: DARK_PAGE_BG },
-  ],
+  // The theme bootstrap and client theme preference keep this token in sync.
+  // The manifest theme_color remains the blush-500 brand accent (#76).
+  themeColor: LIGHT_PAGE_BG,
 };
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -74,10 +71,11 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: LOCALE_PREFERENCE_SCRIPT }} />
       </head>
-      <body className="flex min-h-screen flex-col font-sans">
+      <body className="nyx-viewport flex min-h-screen flex-col font-sans">
+        <DisplayModePresentation />
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-blush-600 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+          className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 nyx-skip-link focus:z-50 focus:rounded-xl focus:bg-blush-600 focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
         >
           Skip to main content
         </a>
@@ -96,7 +94,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
               <main
                 id="main-content"
                 tabIndex={-1}
-                className="mx-auto w-full min-w-0 max-w-3xl px-4 pb-28 pt-8 sm:pb-16 focus:outline-none"
+                className="nyx-main mx-auto w-full min-w-0 max-w-3xl px-4 pt-8 focus:outline-none"
               >
                 {children}
               </main>
@@ -105,7 +103,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
           </ConnectivityProvider>
         </WalletProvider>
         </LocaleProvider>
-        <footer className="mx-auto mt-auto w-full max-w-3xl px-4 pb-24 text-center sm:pb-8 text-xs text-dim">
+        <footer className="nyx-footer mx-auto mt-auto w-full max-w-3xl px-4 text-center text-xs text-dim">
           Nyx · {process.env.NEXT_PUBLIC_STELLAR_NETWORK ?? "testnet"} · build{" "}
           <span className="font-mono">{BUILD_COMMIT}</span> ·{" "}
           <a className="underline hover:text-ink" href="/status">

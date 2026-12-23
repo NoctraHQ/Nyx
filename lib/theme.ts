@@ -78,7 +78,7 @@ export function writeThemePreference(
 
 export function applyThemeToDocument(
   resolved: ResolvedTheme,
-  doc?: Pick<Document, "documentElement">
+  doc?: Pick<Document, "documentElement"> & Partial<Pick<Document, "querySelector">>
 ): void {
   const root =
     doc?.documentElement ??
@@ -91,13 +91,18 @@ export function applyThemeToDocument(
     root.classList.remove("dark");
     root.style.colorScheme = "light";
   }
+  const target = doc ?? (typeof document !== "undefined" ? document : undefined);
+  target?.querySelector?.('meta[name="theme-color"]')?.setAttribute(
+    "content",
+    resolved === "dark" ? DARK_PAGE_BG : LIGHT_PAGE_BG
+  );
 }
 
 /**
  * Synchronous pre-paint script run in `<head>` before React hydration to prevent
  * a flash of the wrong theme on reload.
  */
-export const THEME_INIT_SCRIPT = `(function(){try{var p=localStorage.getItem("${THEME_STORAGE_KEY}");var d=p==="dark"||(p==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;if(d){r.classList.add("dark");r.style.colorScheme="dark";}else{r.classList.remove("dark");r.style.colorScheme="light";}}catch(e){}})();`;
+export const THEME_INIT_SCRIPT = `(function(){try{var p=localStorage.getItem("${THEME_STORAGE_KEY}");var d=p==="dark"||(p==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;if(d){r.classList.add("dark");r.style.colorScheme="dark";}else{r.classList.remove("dark");r.style.colorScheme="light";}var m=document.querySelector?.(\'meta[name="theme-color"]\');if(m)m.setAttribute("content",d?"${DARK_PAGE_BG}":"${LIGHT_PAGE_BG}");}catch(e){}})();`;
 
 const listeners = new Set<() => void>();
 let inMemoryPreference: ThemePreference | null = null;

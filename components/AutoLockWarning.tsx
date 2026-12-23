@@ -139,7 +139,7 @@ export function AutoLockWarning({
   }
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+    <div className="nyx-lock-warning pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4">
       <div className="pointer-events-auto max-w-sm rounded-xl border border-blush-200 bg-white dark:border-blush-800 dark:bg-blush-900 px-4 py-3 text-sm text-ink shadow-card">
         <p className="font-medium">
           {secondsLeft > 0 ? `Automatic lock in ${secondsLeft}s` : "Automatic lock now"}

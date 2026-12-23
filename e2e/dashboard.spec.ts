@@ -47,8 +47,12 @@ test("funded account shows spendable XLM, reserves, and issued assets", async ({
   await expect(page.getByText(/of 10000(\.0+)? total/)).toBeVisible();
   await expect(page.getByText(/Minimum balance: 1\.5/)).toBeVisible();
 
-  // Issued asset row with truncated issuer badge.
-  await expect(page.getByText("TEST", { exact: true })).toBeVisible();
+  // Issued asset row with truncated issuer badge (scoped: TEST also
+  // appears elsewhere on the dashboard).
+  const balanceCard = page.locator("section", {
+    has: page.getByRole("heading", { name: "Balance", exact: true }),
+  });
+  await expect(balanceCard.getByText("TEST", { exact: true })).toBeVisible();
   await expect(page.getByText(/25\.5.*TEST available/)).toBeVisible();
   await expect(page.getByText(`${TEST_ISSUER.slice(0, 8)}…`)).toBeVisible();
 
@@ -76,5 +80,7 @@ test("Horizon 500 surfaces the plain-language error with Retry", async ({
       )
       .first()
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+  // Banner, balance card, and activity card each offer Retry; the
+  // banner one is first in DOM order.
+  await expect(page.getByRole("button", { name: "Retry" }).first()).toBeVisible();
 });

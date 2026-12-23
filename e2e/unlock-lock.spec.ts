@@ -33,10 +33,10 @@ test("lock routes to /unlock; wrong password is generic; correct unlocks", async
   await page.goto("/send");
   await expect(page).toHaveURL(/\/unlock$/);
 
-  await page.getByLabel("Password", { exact: true }).fill(WRONG_PASSWORD);
+  await page.getByLabel("Password *", { exact: true }).fill(WRONG_PASSWORD);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(
-    page.getByText("Could not unlock this wallet with that password.")
+    page.getByText("Could not unlock this wallet with that password.", { exact: true })
   ).toBeVisible();
   await expect(page).toHaveURL(/\/unlock$/);
 

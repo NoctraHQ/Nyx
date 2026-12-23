@@ -7,6 +7,7 @@ import CreateWalletPage from "../app/create/page";
 import UnlockPage from "../app/unlock/page";
 import { SendForm } from "../components/SendForm";
 import { TrustlineManager } from "../components/TrustlineManager";
+import { FIXTURE_KEYS, validKeystoreFixture } from "./fixtures/storage-fixtures";
 
 const replace = vi.fn();
 const signAndSubmit = vi.fn();
@@ -14,13 +15,14 @@ const refresh = vi.fn();
 
 const VALID_PUBLIC_KEY = "GABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUV";
 
+const router = { replace };
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace }),
+  useRouter: () => router,
   usePathname: () => "/",
 }));
 
-vi.mock("../components/WalletProvider", () => ({
-  useWallet: () => ({
+const walletMock = {
+    lockReason: null,
     publicKey: VALID_PUBLIC_KEY,
     walletStatus: "unlocked",
     account: {
@@ -36,7 +38,9 @@ vi.mock("../components/WalletProvider", () => ({
     signAndSubmit,
     refresh,
     friendlyError: (e: unknown) => (e instanceof Error ? e.message : String(e)),
-  }),
+};
+vi.mock("../components/WalletProvider", () => ({
+  useWallet: () => walletMock,
 }));
 
 vi.mock("../lib/wallet/wallet", async (importOriginal) => {
@@ -57,6 +61,12 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  // A locked stored wallet so the unlock page renders its password form
+  // instead of redirecting to /create.
+  localStorage.setItem(
+    FIXTURE_KEYS.keystore,
+    JSON.stringify(validKeystoreFixture())
+  );
   replace.mockClear();
   signAndSubmit.mockClear();
   refresh.mockClear();
@@ -66,6 +76,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  localStorage.clear();
   await act(async () => {
     root.unmount();
   });
@@ -98,6 +109,16 @@ describe("accessible forms (#142)", () => {
     await act(async () => {
       root.render(<CreateWalletPage />);
     });
+
+    // Seeded stored wallet: acknowledge replacement before import unlocks.
+    const replaceAck = container.querySelector(
+      "#create-replace-acknowledged"
+    ) as HTMLInputElement | null;
+    if (replaceAck) {
+      await act(async () => {
+        replaceAck.click();
+      });
+    }
 
     const importBtn = Array.from(container.querySelectorAll("button")).find((b) =>
       b.textContent?.includes("Import an existing secret key")

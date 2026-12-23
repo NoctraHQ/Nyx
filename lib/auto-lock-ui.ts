@@ -7,7 +7,7 @@
  * anything.
  */
 
-import { INACTIVITY_TIMEOUT_MS } from "./wallet/session";
+import { INACTIVITY_TIMEOUT_MS } from "./wallet/wallet";
 
 /** How long before the idle auto-lock the warning appears. */
 export const AUTO_LOCK_WARNING_LEAD_MS = 30_000;

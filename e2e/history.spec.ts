@@ -53,7 +53,7 @@ test("sent and received rows render with memo, counterparty, failed badge", asyn
   ).toBeVisible();
   // Failed badge is now an expandable details button (#229).
   await expect(activity.getByRole("button", { name: "failed · details" })).toBeVisible();
-  await expect(activity.locator("li")).toHaveCount(20);
+  await expect(activity.locator("li", { hasText: /XLM|TEST/ })).toHaveCount(20);
 
   expect(horizon.unexpectedHorizon).toEqual([]);
 });
@@ -65,12 +65,12 @@ test("Load more appends the older page once and then stops", async ({
   await mockHorizon(page, new URL(baseURL!).origin, { history: "payments" });
   await createWalletViaUi(page);
   const activity = activityCard(page);
-  await expect(activity.locator("li")).toHaveCount(20);
+  await expect(activity.locator("li", { hasText: /XLM|TEST/ })).toHaveCount(20);
 
   await activity.getByRole("button", { name: "Load more" }).click();
 
   await expect(activity.getByText("+5.0000000 TEST")).toBeVisible();
-  await expect(activity.locator("li")).toHaveCount(21);
+  await expect(activity.locator("li", { hasText: /XLM|TEST/ })).toHaveCount(21);
   await expect(
     activity.locator(
       `a[href="https://stellar.expert/explorer/testnet/tx/${OLDER_TX_HASH}"]`

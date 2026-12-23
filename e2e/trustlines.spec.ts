@@ -53,8 +53,8 @@ test("existing trustline lists code, full issuer, and balance", async ({
   await openTrustlines(page);
 
   const existing = existingTrustlines(page);
-  await expect(existing.getByText("TEST", { exact: true })).toBeVisible();
-  await expect(existing.getByText(TEST_ISSUER, { exact: true })).toBeVisible();
+  await expect(existing.getByRole("button", { name: `Pin TEST issued by ${TEST_ISSUER}` })).toBeVisible();
+  await expect(existing.getByRole("group", { name: TEST_ISSUER })).toBeVisible();
   await expect(existing.getByText("25.5000000", { exact: true })).toBeVisible();
   // Non-zero balance cannot be removed.
   await expect(
@@ -94,8 +94,8 @@ test("add trustline validation, then mocked success", async ({ page, baseURL }) 
   const add = addTrustlineCard(page);
   // Exact labels: the search card's "Asset code, CODE:ISSUER, or issuer
   // address" label would also match a substring "Asset code" lookup.
-  await add.getByLabel("Asset code", { exact: true }).fill("BAD CODE!");
-  await add.getByLabel("Issuer address", { exact: true }).fill("G123");
+  await add.getByLabel("Asset code *", { exact: true }).fill("BAD CODE!");
+  await add.getByLabel("Issuer address *", { exact: true }).fill("G123");
   await add.getByRole("button", { name: "Add trustline", exact: true }).click();
   await expect(
     add.getByText("Asset code must be 1-12 alphanumeric characters.", { exact: true })
@@ -107,8 +107,8 @@ test("add trustline validation, then mocked success", async ({ page, baseURL }) 
   ).toBeVisible();
   expect(horizon.submissions()).toBe(0);
 
-  await add.getByLabel("Asset code", { exact: true }).fill("NEW");
-  await add.getByLabel("Issuer address", { exact: true }).fill(COUNTERPARTY);
+  await add.getByLabel("Asset code *", { exact: true }).fill("NEW");
+  await add.getByLabel("Issuer address *", { exact: true }).fill(COUNTERPARTY);
   await add.getByRole("button", { name: "Add trustline", exact: true }).click();
 
   await expect(
@@ -116,8 +116,8 @@ test("add trustline validation, then mocked success", async ({ page, baseURL }) 
       exact: true,
     })
   ).toBeVisible();
-  await expect(add.getByLabel("Asset code", { exact: true })).toHaveValue("");
-  await expect(add.getByLabel("Issuer address", { exact: true })).toHaveValue("");
+  await expect(add.getByLabel("Asset code *", { exact: true })).toHaveValue("");
+  await expect(add.getByLabel("Issuer address *", { exact: true })).toHaveValue("");
   expect(horizon.submissions()).toBe(1);
   expect(horizon.unexpectedHorizon).toEqual([]);
 });

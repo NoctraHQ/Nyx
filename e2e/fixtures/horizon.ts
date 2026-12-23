@@ -194,7 +194,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1100",
           paging_token: "filler-0",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0",
+            "0000000000000000000000000000000000000000000000000000000000000001",
           created_at: "2026-01-01T00:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -204,7 +204,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1101",
           paging_token: "filler-1",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+            "0000000000000000000000000000000000000000000000000000000000000002",
           created_at: "2026-01-01T01:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -214,7 +214,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1102",
           paging_token: "filler-2",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2",
+            "0000000000000000000000000000000000000000000000000000000000000003",
           created_at: "2026-01-01T02:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -224,7 +224,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1103",
           paging_token: "filler-3",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb3",
+            "0000000000000000000000000000000000000000000000000000000000000004",
           created_at: "2026-01-01T03:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -234,7 +234,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1104",
           paging_token: "filler-4",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb4",
+            "0000000000000000000000000000000000000000000000000000000000000005",
           created_at: "2026-01-01T04:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -244,7 +244,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1105",
           paging_token: "filler-5",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb5",
+            "0000000000000000000000000000000000000000000000000000000000000006",
           created_at: "2026-01-01T05:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -254,7 +254,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1106",
           paging_token: "filler-6",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb6",
+            "0000000000000000000000000000000000000000000000000000000000000007",
           created_at: "2026-01-01T06:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -264,7 +264,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1107",
           paging_token: "filler-7",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb7",
+            "0000000000000000000000000000000000000000000000000000000000000008",
           created_at: "2026-01-01T07:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -274,7 +274,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1108",
           paging_token: "filler-8",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb8",
+            "0000000000000000000000000000000000000000000000000000000000000009",
           created_at: "2026-01-01T08:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -284,7 +284,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1109",
           paging_token: "filler-9",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb9",
+            "000000000000000000000000000000000000000000000000000000000000000a",
           created_at: "2026-01-01T09:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -294,7 +294,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1110",
           paging_token: "filler-10",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb0",
+            "000000000000000000000000000000000000000000000000000000000000000b",
           created_at: "2026-01-01T00:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -304,7 +304,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1111",
           paging_token: "filler-11",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb1",
+            "000000000000000000000000000000000000000000000000000000000000000c",
           created_at: "2026-01-01T01:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -314,7 +314,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1112",
           paging_token: "filler-12",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2",
+            "000000000000000000000000000000000000000000000000000000000000000d",
           created_at: "2026-01-01T02:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -324,7 +324,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1113",
           paging_token: "filler-13",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb3",
+            "000000000000000000000000000000000000000000000000000000000000000e",
           created_at: "2026-01-01T03:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -334,7 +334,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1114",
           paging_token: "filler-14",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb4",
+            "000000000000000000000000000000000000000000000000000000000000000f",
           created_at: "2026-01-01T04:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -344,7 +344,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1115",
           paging_token: "filler-15",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb5",
+            "0000000000000000000000000000000000000000000000000000000000000010",
           created_at: "2026-01-01T05:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -354,7 +354,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1116",
           paging_token: "filler-16",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb6",
+            "0000000000000000000000000000000000000000000000000000000000000011",
           created_at: "2026-01-01T06:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -364,7 +364,7 @@ function historyFixture(accountId: string, cursor: string | null) {
           id: "1117",
           paging_token: "e2e-page-2",
           transaction_hash:
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb7",
+            "0000000000000000000000000000000000000000000000000000000000000012",
           created_at: "2026-01-01T07:00:00Z",
           from: COUNTERPARTY,
           to: accountId,
@@ -442,6 +442,38 @@ export async function mockHorizon(
           "access-control-allow-headers": "*",
         },
       });
+      return;
+    }
+
+    // GET / — connectivity probe (lib/connectivity.ts probeHorizon).
+    if (method === "GET" && segments.length === 0) {
+      if (account === "error") {
+        await fulfillJson(route, 500, problem(500, "Internal Server Error", "Fixture Horizon failure."));
+        return;
+      }
+      await fulfillJson(route, 200, {
+        _links: { self: { href: url.href } },
+        horizon_version: "e2e-fixture",
+        core_version: "e2e-fixture",
+        network_passphrase: "Test SDF Network ; September 2015",
+        current_protocol_version: 22,
+        history_latest_ledger: 123456,
+      });
+      return;
+    }
+
+    // GET /accounts/{id}/payments — incoming-payment watcher / history variants.
+    if (method === "GET" && segments.length === 3 && segments[0] === "accounts" && segments[2] === "payments") {
+      await fulfillJson(route, 200, {
+        _links: { self: { href: url.href } },
+        _embedded: { records: [] },
+      });
+      return;
+    }
+
+    // GET /order_book — market/valuation reads; empty book in fixtures.
+    if (method === "GET" && segments.length === 1 && segments[0] === "order_book") {
+      await fulfillJson(route, 200, { bids: [], asks: [], base: {}, counter: {} });
       return;
     }
 

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { useWallet } from "./WalletProvider";
 import { Button } from "./ui/Button";
+import { isStandaloneDisplay } from "../lib/display-mode";
 
 /**
  * Install prompt (issue #76).
@@ -51,14 +52,8 @@ export function isIosDevice(
   return platform === "MacIntel" && maxTouchPoints > 1;
 }
 
-/** True when already running as an installed app (standalone display). */
-export function isStandaloneDisplay(
-  matchMedia: ((query: string) => { matches: boolean }) | undefined,
-  navigatorStandalone: boolean | undefined
-): boolean {
-  if (navigatorStandalone === true) return true;
-  return matchMedia?.("(display-mode: standalone)").matches === true;
-}
+// Re-export for existing callers and tests.
+export { isStandaloneDisplay } from "../lib/display-mode";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -177,7 +172,7 @@ export function InstallPrompt() {
   return (
     <section
       aria-label="Install Nyx"
-      className="nyx-card fixed inset-x-4 bottom-24 z-40 mx-auto w-auto max-w-md rounded-xl border border-blush-200 bg-white p-4 shadow-card dark:border-blush-800 dark:bg-blush-900 sm:bottom-6"
+      className="nyx-install-hint nyx-card fixed z-40 mx-auto w-auto max-w-md rounded-xl border border-blush-200 bg-white p-4 shadow-card dark:border-blush-800 dark:bg-blush-900"
     >
       <h2 className="text-sm font-semibold text-ink dark:text-ink-dark">Install Nyx</h2>
       <p className="mt-1 text-sm text-dim dark:text-dim-dark">

@@ -31,7 +31,14 @@ export function isAllowedExternalHref(href: string): boolean {
     // Credentials in a URL are deceptive even when the parsed origin is
     // allowlisted (for example https://trusted.example@evil.example).
     if (parsed.username !== "" || parsed.password !== "") return false;
-    return getAllowedOrigins().has(parsed.origin);
+    if (getAllowedOrigins().has(parsed.origin)) return true;
+    // The project's own GitHub repository (recovery guide, security
+    // reporting) — path-scoped so other github.com pages stay blocked.
+    return (
+      parsed.origin === "https://github.com" &&
+      (parsed.pathname === "/NoctraHQ/Nyx" ||
+        parsed.pathname.startsWith("/NoctraHQ/Nyx/"))
+    );
   } catch {
     return false;
   }

@@ -62,12 +62,12 @@ test("create wallet: backup gate, password rules, encrypted storage", async ({
   const createButton = page.getByRole("button", { name: "Create wallet" });
 
   // Short password (< 12) cannot submit.
-  await page.getByLabel("Password", { exact: true }).fill("short");
+  await page.getByLabel("Password *", { exact: true }).fill("short");
   await page.getByLabel("Confirm password").fill("short");
   await expect(createButton).toBeDisabled();
 
   // Mismatched confirmation is called out and cannot submit.
-  await page.getByLabel("Password", { exact: true }).fill(TEST_PASSWORD);
+  await page.getByLabel("Password *", { exact: true }).fill(TEST_PASSWORD);
   await page.getByLabel("Confirm password").fill(`${TEST_PASSWORD}-nope`);
   await expect(page.getByText("The two passwords do not match.")).toBeVisible();
   await expect(createButton).toBeDisabled();
@@ -116,8 +116,8 @@ test("import with a malformed secret key stores nothing", async ({ page, baseURL
     page.getByRole("heading", { name: "Import and protect your key" })
   ).toBeVisible();
 
-  await page.getByLabel("Secret key", { exact: true }).fill("not-a-secret-key");
-  await page.getByLabel("Password", { exact: true }).fill(TEST_PASSWORD);
+  await page.getByLabel("Secret key *", { exact: true }).fill("not-a-secret-key");
+  await page.getByLabel("Password *", { exact: true }).fill(TEST_PASSWORD);
   await page.getByLabel("Confirm password").fill(TEST_PASSWORD);
   await page.getByRole("button", { name: "Import wallet" }).click();
 

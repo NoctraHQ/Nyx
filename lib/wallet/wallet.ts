@@ -5,8 +5,22 @@ import {
   generateKeyPair,
   isValidSecretKey,
 } from "./keystore";
-import { deleteKeystore, hasKeystore, loadKeystore, saveKeystore } from "./storage";
-import { lockSession, unlockSession } from "./session";
+import {
+  INACTIVITY_TIMEOUT_MS,
+  isUnlocked,
+  lockSession,
+  signTransactionXdr,
+  subscribeSession,
+  unlockSession,
+  WalletLockedError,
+} from "./session";
+import {
+  deleteKeystore,
+  hasKeystore,
+  inspectStoredWallet,
+  loadKeystore,
+  saveKeystore,
+} from "./storage";
 
 /**
  * High-level wallet lifecycle used by the screens: create, import, unlock,
@@ -107,3 +121,16 @@ export function logoutWallet(): void {
 
 /** Re-exported so screens can validate an imported key without touching keystore internals. */
 export { isValidSecretKey, InvalidSecretKeyError };
+
+/** Non-secret constants/state screens may read without touching wallet internals. */
+export { INACTIVITY_TIMEOUT_MS, inspectStoredWallet };
+
+/** Session seam for anchor auth: signing stays inside lib/wallet/. */
+export {
+  isUnlocked,
+  lockSession,
+  signTransactionXdr,
+  subscribeSession,
+  unlockSession,
+  WalletLockedError,
+};

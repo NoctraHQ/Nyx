@@ -11,11 +11,14 @@ import { PasswordInput } from "../../components/ui/PasswordInput";
 import { useSensitiveField } from "../../components/useSensitiveField";
 import { useLocale } from "../../components/LocaleProvider";
 import { useWallet } from "../../components/WalletProvider";
-import { INACTIVITY_TIMEOUT_MS } from "../../lib/wallet/session";
-import { KeystoreMissingError, unlockWithPassword } from "../../lib/wallet/wallet";
+import {
+  INACTIVITY_TIMEOUT_MS,
+  KeystoreMissingError,
+  inspectStoredWallet,
+  unlockWithPassword,
+} from "../../lib/wallet/wallet";
 import {
   KeystoreCorruptedError,
-  inspectStoredWallet,
   type DamagedKeystoreReason,
   type StoredWalletState,
 } from "../../lib/wallet/storage";
@@ -303,7 +306,6 @@ export default function UnlockPage() {
             autoComplete="current-password"
             autoFocus
           />
-          {error && <p className="text-sm text-danger dark:text-danger-dark">{error}</p>}
           <div>
             <Button type="submit" disabled={busy}>
               {busy ? t("unlock.unlocking") : t("unlock.unlockButton")}

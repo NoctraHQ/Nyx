@@ -38,6 +38,7 @@ body {
 }
 
 a[href],
+button,
 select {
   display: inline-flex;
   align-items: center;
@@ -193,10 +194,81 @@ summary:focus-visible,
   }
 }
 
-/* Bottom navigation (issue #144): keep tap targets clear of the home
-   indicator on devices with a bottom safe-area inset. */
-@supports (padding-bottom: env(safe-area-inset-bottom)) {
-  nav[aria-label="Quick navigation"] {
-    padding-bottom: env(safe-area-inset-bottom);
+/* Issue #148: physical insets work in both LTR and RTL, including landscape.
+   The viewport owns top/side insets once; fixed controls need their own. */
+:root {
+  --nyx-safe-top: env(safe-area-inset-top, 0px);
+  --nyx-safe-right: env(safe-area-inset-right, 0px);
+  --nyx-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --nyx-safe-left: env(safe-area-inset-left, 0px);
+}
+
+html,
+body {
+  /* Suppress pull-to-refresh at the page boundary, not scrolling in lists. */
+  overscroll-behavior-y: contain;
+}
+
+.nyx-viewport {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-top: var(--nyx-safe-top);
+  padding-left: var(--nyx-safe-left);
+  padding-right: var(--nyx-safe-right);
+}
+
+.nyx-skip-link:focus {
+  top: calc(1rem + var(--nyx-safe-top));
+  left: calc(1rem + var(--nyx-safe-left));
+  right: auto;
+}
+
+.nyx-main {
+  padding-bottom: calc(7rem + var(--nyx-safe-bottom));
+}
+
+.nyx-footer {
+  padding-bottom: calc(6rem + var(--nyx-safe-bottom));
+}
+
+.nyx-bottom-nav {
+  padding-left: var(--nyx-safe-left);
+  padding-right: var(--nyx-safe-right);
+  padding-bottom: var(--nyx-safe-bottom);
+}
+
+.nyx-lock-warning {
+  bottom: calc(1rem + var(--nyx-safe-bottom));
+  left: var(--nyx-safe-left);
+  right: var(--nyx-safe-right);
+}
+
+.nyx-install-hint {
+  left: calc(1rem + var(--nyx-safe-left));
+  right: calc(1rem + var(--nyx-safe-right));
+  bottom: calc(6rem + var(--nyx-safe-bottom));
+}
+
+@media (min-width: 640px) {
+  .nyx-main {
+    padding-bottom: calc(4rem + var(--nyx-safe-bottom));
   }
+  .nyx-footer {
+    padding-bottom: calc(2rem + var(--nyx-safe-bottom));
+  }
+  .nyx-install-hint {
+    bottom: calc(1.5rem + var(--nyx-safe-bottom));
+  }
+}
+
+/* No session or route decisions depend on display mode. The CSS media
+   query covers pre-hydration; the root attribute covers older iOS. */
+@media (display-mode: standalone) {
+  .nyx-install-hint {
+    display: none;
+  }
+}
+
+html[data-display-mode="standalone"] .nyx-install-hint {
+  display: none;
 }

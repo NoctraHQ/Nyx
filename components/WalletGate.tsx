@@ -30,6 +30,19 @@ export function WalletGate({ children }: { children: ReactNode }) {
     if (redirectTo) router.replace(redirectTo);
   }, [redirectTo, router]);
 
+  // Back/forward after a lock can land on a protected URL without Next
+  // re-running the gate decision (the lock pushed /unlock as a raw
+  // history entry). Re-check the real location on popstate.
+  useEffect(() => {
+    if (walletStatus === "unlocked" || walletStatus === "checking") return;
+    const onPopState = () => {
+      const decision = gateDecision(window.location.pathname, walletStatus);
+      if (decision.action === "redirect") router.replace(decision.to);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [walletStatus, router]);
+
   if (decision.action !== "render") {
     // Being redirected (or still checking); render nothing rather than a
     // flash of protected data, including loading skeletons.

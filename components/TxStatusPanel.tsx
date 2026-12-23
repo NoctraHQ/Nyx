@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge } from "./ui/Badge";
+import { ExternalLink } from "./ui/ExternalLink";
 import { useTxTracker } from "./useTxTracker";
 import { explorerTxUrl } from "../lib/stellar/config";
 import { translateTxFailure, type TrackedTransaction } from "../lib/stellar/tx-tracker";
@@ -90,14 +91,12 @@ export function TxStatusList({ entries }: { entries: TrackedTransaction[] }) {
                   {failure.summary} Next step: {failure.nextStep}
                 </p>
               )}
-              <a
+              <ExternalLink
                 href={explorerTxUrl(entry.hash)}
-                target="_blank"
-                rel="noreferrer"
                 className="mt-1 inline-block text-xs font-medium text-blush-500 hover:text-blush-600"
               >
                 view in explorer
-              </a>
+              </ExternalLink>
             </li>
           );
         })}

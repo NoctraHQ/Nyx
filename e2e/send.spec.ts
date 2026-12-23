@@ -16,7 +16,7 @@ import { createWalletViaUi } from "./helpers/wallet";
  */
 
 async function openSend(page: Page) {
-  await page.getByRole("link", { name: "Send" }).click();
+  await page.getByRole("link", { name: "Send", exact: true }).click();
   await expect(page).toHaveURL(/\/send$/);
   await expect(page.getByRole("heading", { name: "Send on testnet" })).toBeVisible();
   // Available-to-send hint proves the mocked account loaded before validating.
@@ -29,8 +29,8 @@ test("send validation errors block review", async ({ page, baseURL }) => {
   await openSend(page);
 
   // Bad destination + 8-decimal amount + 29-byte memo: all reported at once.
-  await page.getByLabel("Destination address").fill("g-not-an-address");
-  await page.getByLabel("Amount", { exact: true }).fill("1.12345678");
+  await page.getByLabel("Destination address *", { exact: true }).fill("g-not-an-address");
+  await page.getByLabel("Amount *", { exact: true }).fill("1.12345678");
   await page.getByLabel("Memo (optional)").fill("x".repeat(29));
   await page.getByRole("button", { name: "Review payment" }).click();
 
@@ -38,31 +38,32 @@ test("send validation errors block review", async ({ page, baseURL }) => {
     page.getByText(
       // Exact current SendForm string (components/SendForm.tsx), including
       // the federated-address alternative.
-      "Enter a valid Stellar account address (starts with G, 56 characters), or a federated name*domain address."
+      "Enter a valid Stellar account address (starts with G, 56 characters), or a federated name*domain address.",
+      { exact: true }
     )
   ).toBeVisible();
   await expect(
-    page.getByText("Enter a positive amount with at most 7 decimal places.")
+    page.getByText("Enter a positive amount with at most 7 decimal places.", { exact: true })
   ).toBeVisible();
-  await expect(page.getByText("Memo must be at most 28 bytes.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Review payment" })).toHaveCount(0);
+  await expect(page.getByText("Memo must be at most 28 bytes.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Review payment on testnet" })).toHaveCount(0);
 
   // Zero amount is not a payment.
-  await page.getByLabel("Destination address").fill(COUNTERPARTY);
+  await page.getByLabel("Destination address *", { exact: true }).fill(COUNTERPARTY);
   await page.getByLabel("Memo (optional)").fill("");
-  await page.getByLabel("Amount", { exact: true }).fill("0");
+  await page.getByLabel("Amount *", { exact: true }).fill("0");
   await page.getByRole("button", { name: "Review payment" }).click();
   await expect(
-    page.getByText("Enter a positive amount with at most 7 decimal places.")
+    page.getByText("Enter a positive amount with at most 7 decimal places.", { exact: true })
   ).toBeVisible();
 
   // Above spendable (but below total) names the spendable amount.
-  await page.getByLabel("Amount", { exact: true }).fill("9999");
+  await page.getByLabel("Amount *", { exact: true }).fill("9999");
   await page.getByRole("button", { name: "Review payment" }).click();
   await expect(
-    page.getByText("Amount exceeds your spendable balance (9998.5 after reserves).")
+    page.getByText("Amount exceeds your spendable balance (9998.5 after reserves).", { exact: true })
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Review payment" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Review payment on testnet" })).toHaveCount(0);
 
   expect(horizon.submissions()).toBe(0);
 });
@@ -77,13 +78,13 @@ test("review shows fee, back keeps the form, confirm submits (mocked)", async ({
   await createWalletViaUi(page);
   await openSend(page);
 
-  await page.getByLabel("Destination address").fill(COUNTERPARTY);
-  await page.getByLabel("Amount", { exact: true }).fill("25");
+  await page.getByLabel("Destination address *", { exact: true }).fill(COUNTERPARTY);
+  await page.getByLabel("Amount *", { exact: true }).fill("25");
   await page.getByLabel("Memo (optional)").fill("hello nyx");
   await page.getByRole("button", { name: "Review payment" }).click();
 
-  await expect(page.getByRole("heading", { name: "Review payment" })).toBeVisible();
-  await expect(page.getByText(COUNTERPARTY)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Review payment on testnet" })).toBeVisible();
+  await expect(page.getByRole("img", { name: `Stellar account address: ${COUNTERPARTY}` })).toBeVisible();
   await expect(page.getByText("XLM (lumens)")).toBeVisible();
   await expect(page.getByText("25", { exact: true })).toBeVisible();
   await expect(page.getByText("hello nyx")).toBeVisible();
@@ -93,15 +94,15 @@ test("review shows fee, back keeps the form, confirm submits (mocked)", async ({
 
   // Nothing is signed until confirm; Back returns with the form intact.
   await page.getByRole("button", { name: "Back" }).click();
-  await expect(page.getByLabel("Destination address")).toHaveValue(COUNTERPARTY);
-  await expect(page.getByLabel("Amount", { exact: true })).toHaveValue("25");
+  await expect(page.getByLabel("Destination address *", { exact: true })).toHaveValue(COUNTERPARTY);
+  await expect(page.getByLabel("Amount *", { exact: true })).toHaveValue("25");
   await expect(page.getByLabel("Memo (optional)")).toHaveValue("hello nyx");
 
   await page.getByRole("button", { name: "Review payment" }).click();
   await page.getByRole("button", { name: "Confirm and send on testnet" }).click();
 
   await expect(page.getByRole("heading", { name: "Payment sent" })).toBeVisible();
-  await expect(page.getByText(SUBMITTED_TX_HASH)).toBeVisible();
+  await expect(page.getByText(SUBMITTED_TX_HASH).first()).toBeVisible();
   await expect(page.getByRole("link", { name: /View in explorer/ })).toHaveAttribute(
     "href",
     `https://stellar.expert/explorer/testnet/tx/${SUBMITTED_TX_HASH}`
@@ -120,20 +121,20 @@ test("Horizon op_no_trust_line is explained, not shown raw", async ({
   await createWalletViaUi(page);
   await openSend(page);
 
-  await page.getByLabel("Destination address").fill(COUNTERPARTY);
+  await page.getByLabel("Destination address *", { exact: true }).fill(COUNTERPARTY);
   await page.getByLabel("Asset").selectOption(`TEST:${TEST_ISSUER}`);
   await expect(page.getByText(/Available to send: 25\.5/)).toBeVisible();
-  await page.getByLabel("Amount", { exact: true }).fill("1");
+  await page.getByLabel("Amount *", { exact: true }).fill("1");
   await page.getByRole("button", { name: "Review payment" }).click();
   await page.getByRole("button", { name: "Confirm and send on testnet" }).click();
 
   await expect(
     page.getByText(
-      "The recipient does not have a trustline for this asset, so the network cannot deliver it. Ask them to add a trustline for this exact asset code and issuer first, then send again."
+      "The recipient does not have a trustline for this asset. Ask them to add a trustline for it first, then send again."
     )
   ).toBeVisible();
   // Still on review so the user can correct and retry; exactly one submit.
-  await expect(page.getByRole("heading", { name: "Review payment" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Review payment on testnet" })).toBeVisible();
   expect(horizon.submissions()).toBe(1);
 });
 
@@ -156,8 +157,8 @@ test("QR scan degrades cleanly when BarcodeDetector is unavailable", async ({
   ).toBeVisible();
 
   // Existing paste path remains untouched.
-  await page.getByLabel("Destination address").fill(COUNTERPARTY);
-  await expect(page.getByLabel("Destination address")).toHaveValue(COUNTERPARTY);
+  await page.getByLabel("Destination address *", { exact: true }).fill(COUNTERPARTY);
+  await expect(page.getByLabel("Destination address *", { exact: true })).toHaveValue(COUNTERPARTY);
 });
 
 test("QR scan fills destination on 320px mobile without auto-submitting and stops camera tracks", async ({
@@ -185,15 +186,18 @@ test("QR scan fills destination on 320px mobile without auto-submitting and stop
       value: {
         getUserMedia: async () => {
           state.getUserMediaCalls += 1;
-          return {
-            getTracks: () => [
+          // A real MediaStream so video.srcObject assignment succeeds;
+          // getTracks is stubbed to observe track teardown.
+          const stream = new MediaStream();
+          stream.getTracks = () =>
+            [
               {
                 stop: () => {
                   state.trackStopped = true;
                 },
               },
-            ],
-          };
+            ] as unknown as MediaStreamTrack[];
+          return stream;
         },
       },
     });
@@ -235,9 +239,9 @@ test("QR scan fills destination on 320px mobile without auto-submitting and stop
   await scanButton.click();
 
   // Destination is filled, modal closes, tracks are stopped, and form does NOT auto-submit.
-  await expect(page.getByLabel("Destination address")).toHaveValue(COUNTERPARTY);
+  await expect(page.getByLabel("Destination address *", { exact: true })).toHaveValue(COUNTERPARTY);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Review payment" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Review payment on testnet" })).toHaveCount(0);
   expect(horizon.submissions()).toBe(0);
 
   const afterScan = await page.evaluate(
@@ -286,10 +290,10 @@ test("QR scan shows permission-denied message and keeps paste working", async ({
   await page
     .getByRole("button", { name: "Scan QR code for destination address" })
     .click();
-  await expect(page.getByText(/Camera permission was denied/)).toBeVisible();
+  await expect(page.getByText(/Camera permission was denied/).first()).toBeVisible();
   await page.getByRole("button", { name: "Use paste instead" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  await page.getByLabel("Destination address").fill(COUNTERPARTY);
-  await expect(page.getByLabel("Destination address")).toHaveValue(COUNTERPARTY);
+  await page.getByLabel("Destination address *", { exact: true }).fill(COUNTERPARTY);
+  await expect(page.getByLabel("Destination address *", { exact: true })).toHaveValue(COUNTERPARTY);
 });

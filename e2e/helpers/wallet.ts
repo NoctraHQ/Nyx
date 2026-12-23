@@ -61,7 +61,7 @@ export async function createWalletViaUi(page: Page): Promise<string> {
     .click();
 
   await expect(page.getByRole("heading", { name: "Choose your password" })).toBeVisible();
-  await page.getByLabel("Password", { exact: true }).fill(TEST_PASSWORD);
+  await page.getByLabel("Password *", { exact: true }).fill(TEST_PASSWORD);
   await page.getByLabel("Confirm password").fill(TEST_PASSWORD);
   await page.getByRole("button", { name: "Create wallet" }).click();
 
@@ -75,7 +75,7 @@ export async function createWalletViaUi(page: Page): Promise<string> {
 /** Unlock from /unlock with the throwaway password; lands on dashboard. */
 export async function unlockViaUi(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: "Unlock your wallet" })).toBeVisible();
-  await page.getByLabel("Password", { exact: true }).fill(TEST_PASSWORD);
+  await page.getByLabel("Password *", { exact: true }).fill(TEST_PASSWORD);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Balance", exact: true })).toBeVisible();

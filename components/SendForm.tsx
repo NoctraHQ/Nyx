@@ -156,6 +156,63 @@ function parseAssetKey(key: string): { assetCode: string; assetIssuer?: string }
  * "submitting") and re-runs all validation and read-only account/asset
  * checks before review is reachable.
  */
+/** Pure field validation for the send form; returns per-field errors. */
+function validateSendFields(input: {
+  federated: boolean;
+  federation: FederationState;
+  destination: string;
+  assetKey: string;
+  balances: Parameters<typeof hasDraftAssetTrustline>[2];
+  amount: string;
+  spendable: string;
+  federationMemo: string | undefined;
+  memo: string;
+}): Record<string, string> {
+  const { federated, federation, destination, assetKey, balances, amount, spendable, federationMemo, memo } = input;
+const errs: Record<string, string> = {};
+if (federated) {
+  // A federated destination is only usable once resolved, confirmed
+  // by the user, and still fresh. Never fall back to a raw reading.
+  if (federation.status === "resolving") {
+    errs.destination = "Wait for the federation lookup to finish.";
+  } else if (federation.status === "error") {
+    errs.destination = federation.message;
+  } else if (federation.status !== "resolved") {
+    errs.destination =
+      "Enter a federated address as name*domain, or a G… account address.";
+  } else if (!federation.confirmed) {
+    errs.destination =
+      "Confirm the resolved account below before reviewing the payment.";
+  }
+  // An expired-but-confirmed resolution is not blocked here: both
+  // entering review and confirming re-resolve and compare first.
+} else if (!isValidAddress(destination)) {
+  errs.destination =
+    "Enter a valid Stellar account address (starts with G, 56 characters), or a federated name*domain address.";
+}
+
+const { assetCode, assetIssuer } = parseAssetKey(assetKey);
+if (!hasDraftAssetTrustline(assetCode, assetIssuer, balances)) {
+  errs.asset =
+    "Selected asset no longer has a trustline or balance on this account. Choose another asset or add the trustline first.";
+}
+
+if (!isValidAmount(amount)) {
+  errs["amount"] = "Enter a positive amount with at most 7 decimal places.";
+} else if (!isAmountWithinBalance(amount, spendable)) {
+  errs["amount"] = `Amount exceeds your spendable balance (${spendable} after reserves).`;
+}
+if (!federationMemo && memo && !isValidMemo(memo)) {
+  errs.memo = "Memo must be at most 28 bytes.";
+}
+  return errs;
+}
+
+/** Current time for the post-submit refresh throttle (event handler only). */
+function refreshThrottleNow(): number {
+  return Date.now();
+}
+
 export function SendForm() {
   const {
     publicKey,
@@ -690,56 +747,25 @@ export function SendForm() {
     return true;
   };
 
-  const validateFields = useCallback((): boolean => {
-    const errs: Record<string, string> = {};
-    if (federated) {
-      // A federated destination is only usable once resolved, confirmed
-      // by the user, and still fresh. Never fall back to a raw reading.
-      if (federation.status === "resolving") {
-        errs.destination = "Wait for the federation lookup to finish.";
-      } else if (federation.status === "error") {
-        errs.destination = federation.message;
-      } else if (federation.status !== "resolved") {
-        errs.destination =
-          "Enter a federated address as name*domain, or a G… account address.";
-      } else if (!federation.confirmed) {
-        errs.destination =
-          "Confirm the resolved account below before reviewing the payment.";
-      }
-      // An expired-but-confirmed resolution is not blocked here: both
-      // entering review and confirming re-resolve and compare first.
-    } else if (!isValidAddress(destination)) {
-      errs.destination =
-        "Enter a valid Stellar account address (starts with G, 56 characters), or a federated name*domain address.";
-    }
-
-    const { assetCode, assetIssuer } = parseAssetKey(assetKey);
-    if (!hasDraftAssetTrustline(assetCode, assetIssuer, balances)) {
-      errs.asset =
-        "Selected asset no longer has a trustline or balance on this account. Choose another asset or add the trustline first.";
-    }
-
-    if (!isValidAmount(amount)) {
-      errs.amount = "Enter a positive amount with at most 7 decimal places.";
-    } else if (!isAmountWithinBalance(amount, spendable)) {
-      errs.amount = `Amount exceeds your spendable balance (${spendable} after reserves).`;
-    }
-    if (!federationMemo && memo && !isValidMemo(memo)) {
-      errs.memo = "Memo must be at most 28 bytes.";
-    }
+  const validateFields = (): boolean => {
+    const errs = validateSendFields({
+      federated,
+      federation,
+      destination,
+      assetKey,
+      balances,
+      amount,
+      spendable,
+      federationMemo,
+      memo,
+    });
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
-  }, [
-    amount,
-    assetKey,
-    balances,
-    destination,
-    federated,
-    federation,
-    federationMemo,
-    memo,
-    spendable,
-  ]);
+  };
+  // Latest validator for the restore effect, without re-running it per render.
+  const validateFieldsRef = useRef(validateFields);
+  // eslint-disable-next-line react-hooks/refs -- synchronous mirror for the restore effect
+  validateFieldsRef.current = validateFields;
 
   // On restore, automatically re-run validation and read-only account/asset
   // checks before enabling review.
@@ -750,7 +776,7 @@ export function SendForm() {
     setRevalidating(true);
     setRevalidationReady(false);
 
-    const fieldsOk = validateFields();
+    const fieldsOk = validateFieldsRef.current();
     const trimmed = destination.trim();
     const shouldCheckAccount = !isFederatedAddress(trimmed) && isValidAddress(trimmed);
 
@@ -772,7 +798,7 @@ export function SendForm() {
       setRevalidating(false);
       setNeedsRevalidation(false);
     });
-  }, [needsRevalidation, status, account, destination, validateFields]);
+  }, [needsRevalidation, status, account, destination]);
 
   // Persist non-secret draft fields while editing.
   useEffect(() => {
@@ -1011,8 +1037,9 @@ export function SendForm() {
       setTxHash(hash);
       dispatchPhase({ type: "SUBMIT_SUCCEEDED" });
       // Rate-limited balance refresh (never faster than 10s).
-      if (Date.now() - lastRefresh > MIN_REFRESH_INTERVAL_MS) {
-        setLastRefresh(Date.now());
+      const now = refreshThrottleNow();
+      if (now - lastRefresh > MIN_REFRESH_INTERVAL_MS) {
+        setLastRefresh(now);
         void refresh();
       }
     } catch (e) {
