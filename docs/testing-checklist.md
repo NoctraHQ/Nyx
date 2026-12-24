@@ -9,6 +9,22 @@ browser with the Nyx dev server running (`npm run dev`) — no extensions.
 Nyx is self-custody: it creates its own keys, encrypts them with a password
 you choose, and signs locally.
 
+## Balance changes since last visit
+
+- [ ] Unlock an account with an existing snapshot, make a testnet payment,
+      then lock and unlock again. The dashboard shows an exact signed delta
+      for each changed asset; reserve-only changes do not affect total-balance
+      deltas.
+- [ ] Refresh again without changing balances. The existing summary remains
+      visible; unchanged balances do not create new delta rows.
+- [ ] Dismiss the summary. It disappears and `nyx.balance-snapshots.v1` is
+      removed. The encrypted `nyx.keystore.v1` entry remains unchanged.
+- [ ] Switch to another stored account. Its first load does not show the
+      previous account's summary, and snapshots for the former account are
+      removed.
+- [ ] Block localStorage in DevTools and refresh. The dashboard still loads;
+      the snapshot summary is simply unavailable.
+
 ## 0. Onboarding checklist (fresh account)
 
 Automated step-logic coverage is in `tests/onboarding-checklist.test.ts`

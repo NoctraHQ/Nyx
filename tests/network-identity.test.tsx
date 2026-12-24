@@ -16,7 +16,9 @@ vi.mock("../lib/stellar/config", () => ({
   explorerAccountUrl: (address: string) =>
     `${mockedNetwork.explorerBaseUrl}/account/${address}`,
   friendbotAccountUrl: (address: string) =>
-    mockedNetwork.friendbotUrl ? `${mockedNetwork.friendbotUrl}/?addr=${encodeURIComponent(address)}` : null,
+    mockedNetwork.friendbotUrl
+      ? `${mockedNetwork.friendbotUrl}/?addr=${encodeURIComponent(address)}`
+      : null,
   explorerTxUrl: (hash: string) => `${mockedNetwork.explorerBaseUrl}/tx/${hash}`,
 }));
 
@@ -26,6 +28,8 @@ vi.mock("../components/WalletProvider", () => ({
     walletStatus: "unlocked",
     account: null,
     balances: [],
+    balanceChanges: [],
+    dismissBalanceChanges: () => {},
     reserve: null,
     notFunded: true,
     status: "ready",

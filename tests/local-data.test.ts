@@ -151,6 +151,14 @@ describe("listStorageEntries", () => {
     expect(e!.purpose!.length).toBeGreaterThan(0);
   });
 
+  it("lists balance snapshots as clearable non-secret data", () => {
+    const key = "nyx.balance-snapshots.v1";
+    store.map.set(key, JSON.stringify({ version: 1, snapshots: [] }));
+    const entry = listStorageEntries(store)?.find((item) => item.key === key);
+    expect(entry?.clearable).toBe(true);
+    expect(entry?.purpose).toMatch(/public balance snapshots/i);
+  });
+
   it("lists an unknown key by name/size only (no purpose)", () => {
     store.map.set("some.third-party.key", "value");
     const entries = listStorageEntries(store)!;
