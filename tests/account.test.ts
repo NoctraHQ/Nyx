@@ -32,60 +32,45 @@ import {
   PER_ENTRY_RESERVE_XLM,
   type AccountRecord,
 } from "../lib/stellar/account";
+import {
+  createHorizonAccount,
+  createHorizonError,
+  HORIZON_UNLIMITED_LIMIT,
+  issuedBalance,
+  nativeBalance as native,
+  type HorizonBalanceFixture,
+} from "./fixtures/horizon";
 
 const PUBLIC_KEY = StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(1));
 const ISSUER = StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(2));
 const OTHER_ISSUER = StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(3));
-const UNLIMITED_LIMIT = "922337203685.4775807";
-
-type RawBalance = Record<string, unknown>;
-
-function native(balance: string, extra: RawBalance = {}): RawBalance {
-  return { asset_type: "native", balance, ...extra };
-}
+const UNLIMITED_LIMIT = HORIZON_UNLIMITED_LIMIT;
 
 function issued(
   balance: string,
-  extra: RawBalance = {},
+  overrides: Partial<HorizonBalanceFixture> = {},
   assetCode = "USDC",
-  assetIssuer: string = ISSUER
-): RawBalance {
-  return {
-    asset_type: assetCode.length <= 4 ? "credit_alphanum4" : "credit_alphanum12",
-    asset_code: assetCode,
-    asset_issuer: assetIssuer,
-    balance,
-    limit: UNLIMITED_LIMIT,
-    buying_liabilities: "0.0000000",
-    selling_liabilities: "0.0000000",
-    ...extra,
-  };
+  assetIssuer = ISSUER
+): HorizonBalanceFixture {
+  return issuedBalance(assetCode, assetIssuer, balance, overrides);
 }
 
 function accountRecord(
-  balances: RawBalance[],
+  balances: unknown[],
   overrides: Record<string, unknown> = {}
 ): AccountRecord {
-  return {
+  return createHorizonAccount({
     id: PUBLIC_KEY,
     account_id: PUBLIC_KEY,
     sequence: "123456789012345678",
-    subentry_count: 0,
-    num_sponsoring: 0,
-    num_sponsored: 0,
-    signers: [{ key: PUBLIC_KEY, weight: 1, type: "ed25519_public_key" }],
-    data: {},
-    balances,
+    balances: balances as HorizonBalanceFixture[],
     ...overrides,
-  } as unknown as AccountRecord;
+  }) as unknown as AccountRecord;
 }
 
 /** Shaped like a Horizon/axios error carrying an HTTP status. */
 function httpError(status: number, extra: Record<string, unknown> = {}): Error {
-  return Object.assign(new Error(`Request failed with status code ${status}`), {
-    response: { status, data: { title: "Resource Missing", status } },
-    ...extra,
-  });
+  return Object.assign(createHorizonError(status), extra);
 }
 
 beforeEach(() => {
@@ -502,7 +487,7 @@ describe("malformed payloads (known-gap pins)", () => {
   });
 
   it("KNOWN GAP pin: a null balance line throws", () => {
-    const account = accountRecord([null as unknown as RawBalance]);
+    const account = accountRecord([null as unknown as HorizonBalanceFixture]);
     expect(() => getBalances(account)).toThrow(TypeError);
   });
 
