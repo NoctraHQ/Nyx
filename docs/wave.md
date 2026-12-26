@@ -49,8 +49,10 @@ Wave is an incentive system. Secret-key code should not be shaped by it.
 
 - `good first issue` + `complexity: trivial` — copy, empty states, explorer
   links, the memo byte counter.
-- Tests for modules that currently have none (`account.ts`, `trustlines.ts`,
-  `wallet.ts`, `storage.ts`).
+- Tests for the remaining coverage gaps listed in
+  [`docs/test-quality-audit.md`](./test-quality-audit.md). (`account.ts`,
+  `trustlines.ts`, `wallet.ts` and `storage.ts` all have tests now; the
+  measured baseline is in `docs/testing-checklist.md` section 30.)
 - Docs: the [manual testnet checklist](testing-checklist.md), its
   [QA data cookbook](qa-cookbook.md), the roadmap, or a new ADR under
   `docs/adr/` (start from the [template](adr/template.md); the process is in
