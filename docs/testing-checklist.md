@@ -1671,6 +1671,7 @@ not fixed in this PR):
 Manual mutation check: weaken any `rejects.toBeInstanceOf(WalletPasswordError)`
 assertion in the matrix and confirm the case fails. The full suite plus this
 matrix stays fast (low-iteration KDF, no network).
+
 ## 39. Import, payment requests, preflight, trustline risk (#31, #37, #38, #46)
 
 - [ ] **Import (#31):** from create and unlock, the sweep-to-fresh-account
@@ -1703,3 +1704,85 @@ matrix stays fast (low-iteration KDF, no network).
       proposed and an existing trustline; a frozen trustline is visibly
       distinguished; native XLM shows no issuer panel; offline refresh
       shows could-not-verify with freshness labelling.
+
+## 30. Coverage baseline, thresholds and test-quality audit (issue #88)
+
+Measured on **2026-12-26** at commit `4323448` (`main` plus the tests added by this issue), Vitest 3.2.7 with the V8 provider: **176 source files**, 153 test files, 2524 tests passing.
+
+### Reproduce
+
+`@vitest/coverage-v8` is **not** a dependency of the repo (adding one needs maintainer approval), so the command installs it without saving it, leaving `package.json` and the lockfile untouched:
+
+```bash
+npm ci
+npm install --no-save @vitest/coverage-v8@3.2.7
+npx vitest run --coverage --coverage.provider=v8 \
+  --coverage.include='lib/**/*.ts' --coverage.include='components/**/*.tsx' \
+  --coverage.exclude='**/*.d.ts' \
+  --coverage.reporter=json-summary --coverage.reporter=text-summary \
+  --coverage.reportsDirectory=coverage
+node scripts/check-coverage-thresholds.mjs   # advisory: compares with the proposal below
+```
+
+The flags override the include/exclude lists in `vitest.config.ts` on purpose: the config reports only `lib/**/*.ts` and excludes `lib/anchors` and `lib/bills`, which would hide `components/` and two tested modules. The only exclusion used here is TypeScript declaration files (`*.d.ts`, no executable code). No source file is excluded, no `/* c8 ignore */` comments are used, and no test was written only to touch lines (see the audit). The run takes about 2 minutes.
+
+### Baseline
+
+Overall: statements **78.38%** (32773/41811), branches **82.27%** (10108/12286), functions **87.1%**.
+
+| Module              | Files | Statements | Branches | Functions |
+| ------------------- | ----- | ---------- | -------- | --------- |
+| `components`        | 71    | 59.3%      | 77.2%    | 67.0%     |
+| `lib (top level)`   | 19    | 93.9%      | 85.8%    | 94.1%     |
+| `lib/accounts`      | 1     | 96.7%      | 90.3%    | 100.0%    |
+| `lib/anchors`       | 12    | 89.6%      | 82.4%    | 97.1%     |
+| `lib/assets`        | 1     | 100.0%     | 96.2%    | 100.0%    |
+| `lib/dapp`          | 3     | 87.7%      | 83.8%    | 87.1%     |
+| `lib/data`          | 1     | 93.4%      | 78.8%    | 100.0%    |
+| `lib/history`       | 5     | 97.0%      | 86.6%    | 100.0%    |
+| `lib/i18n`          | 1     | 97.5%      | 59.5%    | 100.0%    |
+| `lib/notifications` | 1     | 77.3%      | 70.3%    | 74.1%     |
+| `lib/qr`            | 2     | 93.8%      | 78.8%    | 84.6%     |
+| `lib/soroban`       | 11    | 81.9%      | 77.3%    | 92.3%     |
+| `lib/stellar`       | 41    | 90.4%      | 84.6%    | 91.2%     |
+| `lib/theme`         | 1     | 98.1%      | 90.5%    | 100.0%    |
+| `lib/wallet`        | 6     | 97.6%      | 92.0%    | 100.0%    |
+
+Critical modules, before this issue's tests and after (statements; branch and function figures are after):
+
+| File                        | Statements before | Statements after | Branches after | Functions after |
+| --------------------------- | ----------------- | ---------------- | -------------- | --------------- |
+| `lib/env.ts`                | 100%              | 100%             | 100%           | 100%            |
+| `lib/stellar/validation.ts` | 94.02%            | 100%             | 96.34%         | 100%            |
+| `lib/stellar/payments.ts`   | 93.89%            | 100%             | 100%           | 100%            |
+| `lib/stellar/retry.ts`      | 100%              | 100%             | 100%           | 100%            |
+| `lib/stellar/account.ts`    | 100%              | 100%             | 100%           | 100%            |
+| `lib/stellar/trustlines.ts` | 100%              | 100%             | 100%           | 100%            |
+| `lib/wallet/keystore.ts`    | 98.38%            | 100%             | 94.11%         | 100%            |
+| `lib/wallet/session.ts`     | 95.61%            | 98.24%           | 97.72%         | 100%            |
+| `lib/wallet/wallet.ts`      | 100%              | 100%             | 100%           | 100%            |
+| `lib/wallet/storage.ts`     | 95.01%            | 95.01%           | 82.57%         | 100%            |
+
+Correction to `docs/wave.md`: account, trustlines, wallet and storage all have tests now and are measured above (account, trustlines and wallet at 100% statements, storage at 95%). The weak area is `components/`, not `lib/`.
+
+### Threshold proposal (not enforced)
+
+Enforcement would need a CI and config change plus the coverage dependency, so it waits for maintainer approval. Until then `scripts/check-coverage-thresholds.mjs` checks the proposal locally and is advisory (exit code 1 on a miss, never wired into CI).
+
+| Group             | Files                                                                                                                                                                                                                                                   | Statements     | Branches                                                                        | Rationale                                                                                                                                                                                                    |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Critical (strict) | `lib/env.ts`, `lib/stellar/validation.ts`, `lib/stellar/payments.ts`, `lib/stellar/retry.ts`, `lib/stellar/account.ts`, `lib/stellar/trustlines.ts`, `lib/wallet/wallet.ts`, `lib/wallet/keystore.ts`, `lib/wallet/session.ts`, `lib/wallet/storage.ts` | per file 95%   | per file 90%, except `storage.ts` 80% (82.6% today; raising it is follow-up F1) | These decide what is signed, sent, stored or shown as an error. A regression here costs funds or trust; the figures are what the tests reach today, so the floor stops erosion without forcing filler tests. |
+| Other `lib/`      | everything else under `lib/`                                                                                                                                                                                                                            | per module 85% | per module 80%                                                                  | Mostly pure helpers and API clients; most already pass.                                                                                                                                                      |
+| UI                | `components/**`                                                                                                                                                                                                                                         | per module 55% | 50%                                                                             | Rendering code, covered by behaviour tests; a high bar invites snapshot padding. The baseline is 59%, so this is a floor, not a target.                                                                      |
+
+Where a critical file's remaining gap is unreachable defensive code (see the audit), the threshold is set from the reachable ceiling rather than adding a mock to force the line.
+
+The per-file floors for the critical group are checked on statements and branches only; function coverage is reported for information.
+
+### Maintainer-only internals
+
+`lib/wallet/keystore.ts`, `lib/wallet/session.ts` and the payment builders were not refactored for coverage. Their new tests use the public API only, in the test files the module-boundary test already allows.
+
+### Audit
+
+Findings, severities and follow-ups are in [`docs/test-quality-audit.md`](./test-quality-audit.md).
