@@ -1,5 +1,5 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { Keypair } from "@stellar/stellar-sdk";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Keypair, StrKey } from "@stellar/stellar-sdk";
 
 import {
   DEFAULT_ITERATIONS,
@@ -576,3 +576,45 @@ function brokenKeystore(): EncryptedKeystore {
     publicKey,
   };
 }
+
+// Issue #88 audit: boundary tests for failure paths the suite never ran.
+describe("decryptSecretKey fails the same way for every crypto failure", () => {
+  it("raises the generic WalletPasswordError for corrupted ciphertext, bad base64 and a bad IV", async () => {
+    const secret = Keypair.random().secret();
+    const keystore = await encryptSecretKey(secret, PASSWORD, { iterations: 1000 });
+
+    const wrongPassword = await decryptSecretKey(keystore, "not the password!!").catch(
+      (e) => e
+    );
+    expect(wrongPassword).toBeInstanceOf(WalletPasswordError);
+
+    const flipped = Uint8Array.from(atob(keystore.ciphertext), (c) => c.charCodeAt(0));
+    flipped[0] ^= 0xff;
+    const variants = [
+      { ...keystore, ciphertext: toBase64(flipped) }, // authentication tag mismatch
+      { ...keystore, ciphertext: "%%%not-base64%%%" }, // undecodable
+      { ...keystore, iv: toBase64(new Uint8Array(3)) }, // wrong IV length
+      { ...keystore, salt: "%%%not-base64%%%" },
+      { ...keystore, ciphertext: "" },
+    ];
+    for (const broken of variants) {
+      const error = await decryptSecretKey(broken, PASSWORD).catch((e) => e);
+      expect(error).toBeInstanceOf(WalletPasswordError);
+      // Indistinguishable from a wrong password: same message, nothing leaked.
+      expect(error.message).toBe(wrongPassword.message);
+    }
+    // The untouched keystore still decrypts, so the failures above were the tampering.
+    await expect(decryptSecretKey(keystore, PASSWORD)).resolves.toBe(secret);
+  });
+});
+
+describe("isValidSecretKey stays total when the decoder throws", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("isValidSecretKey returns false, never throws, if the seed decoder throws", () => {
+    vi.spyOn(StrKey, "isValidEd25519SecretSeed").mockImplementation(() => {
+      throw new Error("decode failure");
+    });
+    expect(isValidSecretKey(Keypair.random().secret())).toBe(false);
+  });
+});

@@ -10,6 +10,7 @@ import {
   isUnlocked,
   lockSession,
   signTransactionXdr,
+  startSessionWatchers,
   subscribeSession,
   subscribeSessionActivity,
   touchSession,
@@ -225,5 +226,62 @@ describe("signTransactionXdr", () => {
     const signature = tx.signatures[0]!.signature.toBytes();
     const other = Keypair.random();
     expect(other.verify(tx.hash(), signature)).toBe(false);
+  });
+});
+
+// Issue #88 audit: the watchers had no direct test of the server-render and
+// double-attach paths.
+describe("startSessionWatchers outside a browser", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    lockSession();
+  });
+
+  it("is a safe no-op when there is no window (server rendering)", () => {
+    vi.stubGlobal("window", undefined);
+    const stop = startSessionWatchers();
+    expect(typeof stop).toBe("function");
+    expect(() => stop()).not.toThrow();
+  });
+
+  it("does not attach watchers twice and still locks once on cleanup", () => {
+    const listeners = new Map<string, Set<() => void>>();
+    vi.stubGlobal("window", {
+      addEventListener: (type: string, fn: () => void) => {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type)!.add(fn);
+      },
+      removeEventListener: (type: string, fn: () => void) =>
+        listeners.get(type)?.delete(fn),
+    });
+    unlockSession(Keypair.random().secret());
+
+    const stopA = startSessionWatchers();
+    const countAfterFirst = [...listeners.values()].reduce((n, s) => n + s.size, 0);
+    const stopB = startSessionWatchers();
+    const countAfterSecond = [...listeners.values()].reduce((n, s) => n + s.size, 0);
+
+    expect(countAfterFirst).toBeGreaterThan(0);
+    expect(countAfterSecond).toBe(countAfterFirst);
+
+    stopA();
+    expect(isUnlocked()).toBe(false);
+    stopB();
+  });
+
+  it("locks the wallet when the tab is closing (beforeunload)", () => {
+    const listeners = new Map<string, () => void>();
+    vi.stubGlobal("window", {
+      addEventListener: (type: string, fn: () => void) => listeners.set(type, fn),
+      removeEventListener: (type: string) => listeners.delete(type),
+    });
+    unlockSession(Keypair.random().secret());
+    const stop = startSessionWatchers();
+    expect(isUnlocked()).toBe(true);
+
+    listeners.get("beforeunload")?.();
+
+    expect(isUnlocked()).toBe(false);
+    stop();
   });
 });
