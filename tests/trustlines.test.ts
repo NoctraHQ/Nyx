@@ -20,6 +20,13 @@ import {
 } from "../lib/stellar/trustlines";
 import { getBalances, getReserveInfo, type AccountRecord } from "../lib/stellar/account";
 import { describeSubmitError } from "../lib/stellar/payments";
+import {
+  createResultCodeError,
+  createHorizonAccount,
+  issuedBalance,
+  liquidityPoolBalance,
+  nativeBalance,
+} from "./fixtures/horizon";
 
 const SOURCE = StrKey.encodeEd25519PublicKey(new Uint8Array(32));
 const ISSUER = StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(2));
@@ -211,29 +218,17 @@ describe("buildRemoveTrustlineTransaction", () => {
 });
 
 describe("listing trustlines (getBalances / getReserveInfo)", () => {
-  const account = {
+  const account = createHorizonAccount({
     subentry_count: 2,
     balances: [
-      { asset_type: "native", balance: "100.0000000" },
-      {
-        asset_type: "credit_alphanum4",
-        asset_code: "USDC",
-        asset_issuer: ISSUER,
-        balance: "5.0000000",
-        limit: "922337203685.4775807",
-        buying_liabilities: "0.0000000",
-        selling_liabilities: "0.0000000",
-      },
-      {
-        asset_type: "credit_alphanum12",
-        asset_code: "LONGASSET123",
-        asset_issuer: OTHER_ISSUER,
-        balance: "0.0000000",
+      nativeBalance("100.0000000"),
+      issuedBalance("USDC", ISSUER, "5.0000000"),
+      issuedBalance("LONGASSET123", OTHER_ISSUER, "0.0000000", {
         limit: "1000.0000000",
-      },
-      { asset_type: "liquidity_pool", balance: "3.0000000" },
+      }),
+      liquidityPoolBalance("3.0000000"),
     ],
-  } as unknown as AccountRecord;
+  }) as unknown as AccountRecord;
 
   it("lists native plus issued trustlines and skips liquidity-pool shares", () => {
     const balances = getBalances(account);
@@ -249,21 +244,16 @@ describe("listing trustlines (getBalances / getReserveInfo)", () => {
   it("getBalances surfaces buying/selling liabilities and available (#52)", () => {
     // Former KNOWN GAP pin, flipped by issue #52: liabilities are now
     // carried through and available = balance − selling liabilities.
-    const withLiabilities = {
+    const withLiabilities = createHorizonAccount({
       subentry_count: 1,
       balances: [
-        { asset_type: "native", balance: "100.0000000" },
-        {
-          asset_type: "credit_alphanum4",
-          asset_code: "USDC",
-          asset_issuer: ISSUER,
-          balance: "0.0000000",
-          limit: "922337203685.4775807",
+        nativeBalance("100.0000000"),
+        issuedBalance("USDC", ISSUER, "0.0000000", {
           buying_liabilities: "2.5000000",
           selling_liabilities: "1.2500000",
-        },
+        }),
       ],
-    } as unknown as AccountRecord;
+    }) as unknown as AccountRecord;
 
     const reserve = getReserveInfo(withLiabilities);
     const usdc = getBalances(withLiabilities, reserve.breakdown)[1];
@@ -290,14 +280,7 @@ describe("Horizon error mapping for trustline failures", () => {
   // whose `response` holds the HTTP details, so Horizon's payload sits at
   // error.response.data.extras.result_codes — not at the top level.
   const withOps = (operations: string[], extra: object = {}) => ({
-    message: "Transaction submission failed. Server responded: 400 Bad Request",
-    response: {
-      status: 400,
-      statusText: "Bad Request",
-      data: {
-        extras: { result_codes: { transaction: "tx_failed", operations } },
-      },
-    },
+    ...createResultCodeError("tx_failed", operations),
     ...extra,
   });
 

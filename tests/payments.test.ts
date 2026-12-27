@@ -48,10 +48,15 @@ import {
   SequenceConflictError,
   submitSignedTransaction,
 } from "../lib/stellar/payments";
+import {
+  createHistoryPage,
+  createPaymentOperation,
+  HORIZON_FIXTURE_ISSUER,
+} from "./fixtures/horizon";
 
 const SOURCE = StrKey.encodeEd25519PublicKey(new Uint8Array(32));
 const DEST = StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(1));
-const ISSUER = StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(2));
+const ISSUER = HORIZON_FIXTURE_ISSUER;
 
 // stellar-sdk 17 nests Horizon's payload at error.response.data.extras.
 const horizonError = (resultCodes: object) => ({
@@ -250,49 +255,40 @@ describe("describeSubmitError", () => {
 });
 
 describe("fetchHistoryPage (mocked Horizon)", () => {
-  const pageFixture = {
-    records: [
-      {
+  const pageFixture = createHistoryPage(
+    [
+      createPaymentOperation({
         id: "1",
         paging_token: "1",
-        type_contains: "payment",
         transaction_hash: "HASH1",
-        transaction_successful: true,
-        created_at: "2026-01-01T00:00:00Z",
         from: SOURCE,
         to: DEST,
-        asset_type: "native",
         amount: "10.0000000",
-      },
-      {
+      }),
+      createPaymentOperation({
         id: "2",
         paging_token: "2",
-        type_contains: "payment",
         transaction_hash: "HASH2",
         transaction_successful: false,
-        created_at: "2026-01-02T00:00:00Z",
         from: DEST,
         to: SOURCE,
         asset_type: "credit_alphanum4",
         asset_code: "USDC",
         asset_issuer: ISSUER,
         amount: "5.0000000",
-      },
-      {
+      }),
+      createPaymentOperation({
         id: "3",
         paging_token: "3",
         type_contains: "manage_data",
         transaction_hash: "HASH3",
-        transaction_successful: true,
-        created_at: "2026-01-03T00:00:00Z",
-      },
+      }),
     ],
-    _links: {
-      next: {
-        href: "https://horizon-testnet.stellar.org/accounts/.../payments?cursor=abc123&order=desc",
-      },
-    },
-  };
+    {
+      nextHref:
+        "https://horizon-testnet.stellar.org/accounts/.../payments?cursor=abc123&order=desc",
+    }
+  );
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -329,27 +325,26 @@ describe("fetchHistoryPage (mocked Horizon)", () => {
 
   it("falls back to the last paging token when the SDK strips _links", async () => {
     // Real SDK collection pages expose records + next()/prev(), no _links.
-    const fullPage = {
-      records: Array.from({ length: 20 }, (_, i) => ({
-        id: String(i + 1),
-        paging_token: `tok-${i + 1}`,
-        type_contains: "payment",
-        transaction_hash: `HASH${i + 1}`,
-        transaction_successful: true,
-        created_at: "2026-01-01T00:00:00Z",
-        from: SOURCE,
-        to: DEST,
-        asset_type: "native",
-        amount: "1.0000000",
-      })),
-    };
+    const fullPage = createHistoryPage(
+      Array.from({ length: 20 }, (_, i) =>
+        createPaymentOperation({
+          id: String(i + 1),
+          paging_token: `tok-${i + 1}`,
+          transaction_hash: `HASH${i + 1}`,
+          created_at: "2026-01-01T00:00:00Z",
+          from: SOURCE,
+          to: DEST,
+          amount: "1.0000000",
+        })
+      )
+    );
     mockCall.mockResolvedValue(fullPage);
     const page = await fetchHistoryPage(SOURCE);
     expect(page.nextCursor).toBe("tok-20");
   });
 
   it("passes a cursor through when loading older pages", async () => {
-    mockCall.mockResolvedValue({ records: [], _links: {} });
+    mockCall.mockResolvedValue(createHistoryPage([]));
     const page = await fetchHistoryPage(SOURCE, "cur-999");
     expect(mockPaymentsBuilder.cursor).toHaveBeenCalledWith("cur-999");
     expect(page.nextCursor).toBeNull();
