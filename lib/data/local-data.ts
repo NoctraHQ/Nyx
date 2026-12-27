@@ -64,6 +64,11 @@ export const KNOWN_ENTRIES: readonly KnownEntry[] = [
     key: "nyx.locale.v1",
     purpose: "Selected UI language code (non-secret display preference).",
   },
+  {
+    key: "nyx.balance-snapshots.v1",
+    purpose:
+      "Up to 5 recent public balance snapshots, scoped to the current account and network; never includes secrets.",
+  },
 ];
 
 /** Subset of keys this panel is allowed to clear. */
