@@ -37,6 +37,8 @@ function makeWallet(publicKey = nextAccount()) {
       { assetCode: "USDC", assetIssuer: ISSUER_A, total: "5", available: "5" },
       { assetCode: "EURC", assetIssuer: ISSUER_A, total: "0", available: "0" },
     ],
+    balanceChanges: [],
+    dismissBalanceChanges: vi.fn(),
     reserve: null,
     notFunded: false,
     status: "ready",

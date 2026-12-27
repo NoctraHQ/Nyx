@@ -40,6 +40,22 @@ on the latter. Horizon's operation schema documents `type`, not
 `type_contains`; this parser/fixture mismatch is kept visible rather than
 changing client or history behavior in this issue.
 
+## Balance changes since last visit
+
+- [ ] Unlock an account with an existing snapshot, make a testnet payment,
+      then lock and unlock again. The dashboard shows an exact signed delta
+      for each changed asset; reserve-only changes do not affect total-balance
+      deltas.
+- [ ] Refresh again without changing balances. The existing summary remains
+      visible; unchanged balances do not create new delta rows.
+- [ ] Dismiss the summary. It disappears and `nyx.balance-snapshots.v1` is
+      removed. The encrypted `nyx.keystore.v1` entry remains unchanged.
+- [ ] Switch to another stored account. Its first load does not show the
+      previous account's summary, and snapshots for the former account are
+      removed.
+- [ ] Block localStorage in DevTools and refresh. The dashboard still loads;
+      the snapshot summary is simply unavailable.
+
 ## 0. Onboarding checklist (fresh account)
 
 Automated step-logic coverage is in `tests/onboarding-checklist.test.ts`

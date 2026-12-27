@@ -104,6 +104,11 @@ export const EN_MESSAGES = {
   "dashboard.refreshStatusStart": "Refreshing balances and activity…",
   "dashboard.refreshStatusDone": "Dashboard refreshed.",
   "dashboard.retry": "Retry",
+  "balanceChanges.title": "Since your last visit",
+  "balanceChanges.localOnly":
+    "Balance snapshots stay in this browser and never leave your device.",
+  "balanceChanges.dismiss": "Dismiss",
+  "balanceChanges.dismissAria": "Dismiss balance changes and clear saved snapshots",
 
   // Create / Import wallet (security-sensitive)
   "create.replacingWarning":
@@ -227,6 +232,7 @@ export const SECURITY_REVIEW_REQUIRED_KEYS: readonly MessageKey[] = [
   "receive.stellarOnlyWarning",
   "send.signingNote",
   "trustlines.issuerWarning",
+  "balanceChanges.localOnly",
 ] as const;
 
 /**
@@ -278,6 +284,10 @@ export const AR_MESSAGES: MessageCatalogue = {
   "dashboard.refreshStatusStart": "جارٍ تحديث الأرصدة والنشاط…",
   "dashboard.refreshStatusDone": "تم تحديث لوحة التحكم.",
   "dashboard.retry": "إعادة المحاولة",
+  "balanceChanges.title": "منذ زيارتك الأخيرة",
+  "balanceChanges.localOnly": "تبقى لقطات الأرصدة في هذا المتصفح ولا تغادر جهازك أبداً.",
+  "balanceChanges.dismiss": "إخفاء",
+  "balanceChanges.dismissAria": "إخفاء تغييرات الأرصدة ومسح اللقطات المحفوظة",
 
   // Create / Import wallet (flagged for native-speaker review)
   "create.replacingWarning":

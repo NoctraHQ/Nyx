@@ -78,6 +78,8 @@ function baseWallet() {
         buyingLiabilities: "0",
       },
     ],
+    balanceChanges: [],
+    dismissBalanceChanges: vi.fn(),
     reserve: {
       baseReserveXlm: "1",
       perEntryReserveXlm: "0.5",
@@ -105,6 +107,37 @@ afterEach(async () => {
 });
 
 describe("BalanceList", () => {
+  it("shows exact local balance changes and dismisses the snapshot summary", async () => {
+    const dismissBalanceChanges = vi.fn();
+    wallet = {
+      ...baseWallet(),
+      balanceChanges: [
+        {
+          assetCode: "native",
+          previousBalance: "100",
+          balance: "100.25",
+          delta: "+0.25",
+        },
+        {
+          assetCode: "USDC",
+          assetIssuer: ISSUER,
+          previousBalance: "50",
+          balance: "49.5",
+          delta: "-0.5",
+        },
+      ],
+      dismissBalanceChanges,
+    };
+    await h.render(<BalanceList />);
+
+    expect(h.text()).toContain("Since your last visit");
+    expect(h.text()).toContain("+0.25");
+    expect(h.text()).toContain("-0.5");
+    expect(h.text()).toContain("never leave your device");
+    await click(h.button("Dismiss"));
+    expect(dismissBalanceChanges).toHaveBeenCalledOnce();
+  });
+
   it("renders native, issued, and zero balances with available vs total", async () => {
     await h.render(<BalanceList />);
     expect(h.text()).toContain("98.5 XLM available");

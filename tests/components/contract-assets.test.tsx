@@ -47,6 +47,8 @@ function baseWallet() {
         buyingLiabilities: "0",
       },
     ],
+    balanceChanges: [],
+    dismissBalanceChanges: vi.fn(),
     reserve: null,
     notFunded: false,
     status: "ready",
