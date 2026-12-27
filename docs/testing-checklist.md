@@ -9,6 +9,37 @@ browser with the Nyx dev server running (`npm run dev`) — no extensions.
 Nyx is self-custody: it creates its own keys, encrypts them with a password
 you choose, and signs locally.
 
+## Offline Horizon fixtures
+
+Unit and component tests can use the shared payload factories and mock
+client in `tests/fixtures/` instead of maintaining Horizon JSON locally:
+
+```ts
+import { createHorizonAccount, issuedBalance, nativeBalance } from "./fixtures/horizon";
+import { createMockHorizonClient, horizonScenarios } from "./fixtures/mock-client";
+
+const account = createHorizonAccount({
+  balances: [nativeBalance("250.0000000"), issuedBalance("USDC")],
+});
+const horizon = createMockHorizonClient(horizonScenarios.paginatedHistory);
+```
+
+Presets also include empty and unfunded accounts, multiple assets, Horizon
+5xx/429 responses, transaction result-code failures, and delayed responses.
+Override just the fields needed for a test; builders return ordinary
+inspectable payload objects. Run
+`npm test -- tests/horizon-fixtures.test.ts` for factory and scenario checks.
+
+The mock client is injected by tests; it does not replace the configured
+Horizon client in the running app. No mock flag is read by the application or
+included in production bundles.
+
+The payment fixture includes Horizon's `type`/`type_i` fields and a
+`type_contains` compatibility field because `payments.ts` currently filters
+on the latter. Horizon's operation schema documents `type`, not
+`type_contains`; this parser/fixture mismatch is kept visible rather than
+changing client or history behavior in this issue.
+
 ## 0. Onboarding checklist (fresh account)
 
 Automated step-logic coverage is in `tests/onboarding-checklist.test.ts`
